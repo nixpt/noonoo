@@ -1,9 +1,11 @@
 [package]
 name = "noonoo-accesskit"
-version = "0.20.0"
+version = "0.20.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-publish = false
+repository = "https://github.com/nixpt/noonoo"
+categories = ["gui", "rendering", "web-programming"]
+rust-version = "1.89"
 description = "Opt-in: project a Noonoo accessibility tree into AccessKit."
 
 # Deliberately OUTSIDE the noonoo workspace (see the root `exclude`): it pulls
@@ -12,11 +14,11 @@ description = "Opt-in: project a Noonoo accessibility tree into AccessKit."
 # only here. The platform adapters (AT-SPI/UiKit/WinRT) sit on top of this.
 [dependencies]
 accesskit = "0.24"
-noonoo-a11y = { path = "../../crates/noonoo-a11y" }
+noonoo-a11y = { path = "../../crates/noonoo-a11y", version = "0.20.1" }
 
 [dev-dependencies]
-noonoo-dom = { path = "../../crates/noonoo-dom" }
-noonoo-geometry = { path = "../../crates/noonoo-geometry" }
-noonoo-html = { path = "../../crates/noonoo-html" }
-noonoo-layout = { path = "../../crates/noonoo-layout" }
-noonoo-style = { path = "../../crates/noonoo-style" }
+noonoo-dom = { path = "../../crates/noonoo-dom", version = "0.20.1" }
+noonoo-geometry = { path = "../../crates/noonoo-geometry", version = "0.20.1" }
+noonoo-html = { path = "../../crates/noonoo-html", version = "0.20.1" }
+noonoo-layout = { path = "../../crates/noonoo-layout", version = "0.20.1" }
+noonoo-style = { path = "../../crates/noonoo-style", version = "0.20.1" }
