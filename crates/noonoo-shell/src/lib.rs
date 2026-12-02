@@ -135,6 +135,12 @@ impl Layer {
         self.scroll
     }
 
+    /// Set the layer's vertical scroll offset, clamped to `0.0..=max_scroll_y()`.
+    pub fn set_scroll_y(&mut self, y: f32) {
+        let max = self.max_scroll_y();
+        self.scroll.y = y.clamp(0.0, max);
+    }
+
     /// The maximum vertical scroll for this layer (content height minus the
     /// viewport height, floored at zero).
     pub fn max_scroll_y(&self) -> f32 {
@@ -288,6 +294,8 @@ impl Host {
             layer.styles = styles;
             layer.layout = layout;
             layer.commands = commands;
+            let max_y = layer.max_scroll_y();
+            layer.scroll.y = layer.scroll.y.clamp(0.0, max_y);
         }
     }
 
@@ -313,7 +321,7 @@ impl Host {
     pub fn hit(&self, point: Point) -> Option<(usize, NodeId)> {
         let index = self.route(point)?;
         let layer = &self.layers[index];
-        let local = local_point(layer.rect, point);
+        let local = local_point(layer.rect, layer.scroll, point);
         let node = layer.layout.hit_test(local)?;
         Some((index, node))
     }
@@ -455,7 +463,7 @@ impl Host {
         let mut leftover = delta_y;
         loop {
             // Scroll containers inside this layer first.
-            let local = local_point(self.layers[index].rect, point);
+            let local = local_point(self.layers[index].rect, self.layers[index].scroll, point);
             let (boxes, remaining) = self.layers[index].layout.scroll_at(local, leftover);
             if !boxes.is_empty() {
                 self.repaint(index);
@@ -507,8 +515,8 @@ impl Host {
     }
 }
 
-fn local_point(rect: Rect, point: Point) -> Point {
-    Point::new(point.x - rect.x, point.y - rect.y)
+fn local_point(rect: Rect, scroll: Point, point: Point) -> Point {
+    Point::new(point.x - rect.x + scroll.x, point.y - rect.y + scroll.y)
 }
 
 /// The version of this crate, taken from the workspace.
@@ -866,6 +874,48 @@ mod tests {
         assert_eq!(chain, vec![(sub_index, 200.0), (parent, 50.0)]);
         assert_eq!(host.layer(sub_index).unwrap().scroll().y, 200.0);
         assert_eq!(host.layer(parent).unwrap().scroll().y, 50.0);
+    }
+
+    /// An embedder sets a layer's scroll directly (bro-desktop's scroll
+    /// restore); the offset is clamped to the scrollable range.
+    #[test]
+    fn set_scroll_y_clamps_to_the_scrollable_range() {
+        let mut host = Host::new(Size::new(400.0, 200.0));
+        let page = host.add_content(
+            engine(r#"<div id="long"></div>"#, "#long { height: 500px }"),
+            Rect::new(0.0, 0.0, 400.0, 200.0),
+        );
+        host.layout(&MetricShaper);
+        let layer = &mut host.layers_mut()[page];
+        assert_eq!(layer.max_scroll_y(), 300.0);
+        layer.set_scroll_y(120.0);
+        assert_eq!(layer.scroll().y, 120.0);
+        layer.set_scroll_y(1_000.0);
+        assert_eq!(layer.scroll().y, 300.0);
+        layer.set_scroll_y(-5.0);
+        assert_eq!(layer.scroll().y, 0.0);
+    }
+
+    /// Hit testing on a scrolled layer finds what is drawn under the point,
+    /// not what was there before the scroll.
+    #[test]
+    fn hit_accounts_for_the_layers_scroll() {
+        let mut host = Host::new(Size::new(400.0, 200.0));
+        let page = host.add_content(
+            engine(
+                r#"<div id="top"></div><div id="bottom"></div>"#,
+                "#top { height: 300px } #bottom { height: 300px }",
+            ),
+            Rect::new(0.0, 0.0, 400.0, 200.0),
+        );
+        host.layout(&MetricShaper);
+        let dom = host.layer(page).unwrap().engine().dom();
+        let top = dom.get_element_by_id("top").unwrap();
+        let bottom = dom.get_element_by_id("bottom").unwrap();
+        let point = Point::new(10.0, 50.0);
+        assert_eq!(host.hit(point), Some((page, top)));
+        host.layers_mut()[page].set_scroll_y(300.0);
+        assert_eq!(host.hit(point), Some((page, bottom)));
     }
 
     #[test]
