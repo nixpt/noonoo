@@ -294,6 +294,10 @@ struct Item {
     /// Preserved white space before it (`pre`, `pre-wrap`), tabs expanded,
     /// with its width: drawn as it stands instead of one space.
     preserved: Option<(String, f32)>,
+    /// That white space by owner: for each stretch of it, how many inline
+    /// elements were open when it came (the elements it sits inside), and
+    /// its width.
+    parts: Vec<(usize, f32)>,
     /// The inline elements it sits in, outermost first.
     chain: Vec<NodeId>,
     /// How many of the innermost of `chain` start with it, and end with it.
@@ -515,6 +519,8 @@ struct InlineWalk {
     /// Preserved white space waiting for the next item, and its width.
     kept: String,
     kept_width: f32,
+    /// ... split by the open elements it sat inside.
+    kept_parts: Vec<(usize, f32)>,
     /// Columns since the line began, for tab stops.
     column: usize,
     /// Items placed so far, and where the last one is.
@@ -529,6 +535,7 @@ impl InlineWalk {
         self.phantom_spaced = false;
         self.kept.clear();
         self.kept_width = 0.0;
+        self.kept_parts.clear();
         self.column = 0;
     }
 
@@ -558,7 +565,12 @@ impl InlineWalk {
             // An empty element still marks its place: with edges they take
             // room on the line; without, it's a phantom (CSS 2 §9.4.2).
             let edges = InlineEdges::of(ctx, element, width);
-            let phantom = edges.start() + edges.end() == 0.0;
+            // Preserved white space inside it is content: it has a box.
+            let holds_space = self
+                .kept_parts
+                .iter()
+                .any(|&(depth, _)| depth >= self.chain.len());
+            let phantom = edges.start() + edges.end() == 0.0 && !holds_space;
             // An element split around a block isn't empty, only this run
             // of it: it marks nothing here. Its own children decide (blank
             // text, inline elements); a nested inline's exit judges its
@@ -585,6 +597,7 @@ impl InlineWalk {
                     // break before it, one after it (see `push`).
                     glued: (!self.spaced || phantom) && !self.after_atomic,
                     preserved: None,
+                    parts: Vec::new(),
                     chain: Vec::new(),
                     opens: 0,
                     closes: 0,
@@ -626,6 +639,7 @@ impl InlineWalk {
         item.opens = self.opening;
         if !self.kept.is_empty() {
             item.preserved = Some((std::mem::take(&mut self.kept), self.kept_width));
+            item.parts = std::mem::take(&mut self.kept_parts);
             item.spaced = true;
             self.kept_width = 0.0;
         }
@@ -872,7 +886,9 @@ pub(crate) fn layout_inline_run(
                             if preserve {
                                 let kept = crate::expand_tabs(white, walk.column);
                                 walk.column += kept.chars().count();
-                                walk.kept_width += ctx.advance(&kept, style);
+                                let width = ctx.advance(&kept, style);
+                                walk.kept_width += width;
+                                walk.kept_parts.push((walk.chain.len(), width));
                                 walk.kept.push_str(&kept);
                             }
                         }
@@ -903,6 +919,7 @@ pub(crate) fn layout_inline_run(
                                 spaced,
                                 glued,
                                 preserved: None,
+                                parts: Vec::new(),
                                 chain: Vec::new(),
                                 opens: 0,
                                 closes: 0,
@@ -947,6 +964,7 @@ pub(crate) fn layout_inline_run(
                         spaced: walk.spaced,
                         glued: false,
                         preserved: None,
+                        parts: Vec::new(),
                         chain: Vec::new(),
                         opens: 0,
                         closes: 0,
@@ -988,6 +1006,7 @@ pub(crate) fn layout_inline_run(
                             spaced: walk.spaced,
                             glued: !walk.spaced && !walk.after_atomic,
                             preserved: None,
+                            parts: Vec::new(),
                             chain: Vec::new(),
                             opens: 0,
                             closes: 0,
@@ -1124,7 +1143,9 @@ pub(crate) fn layout_inline_run(
                 // the item lands in the same place either way.
                 cursor_x += gap + item.lead;
                 at.push(cursor_x);
-                gaps.push(gap);
+                // The indentation a source line keeps sits inside an
+                // element that opens at it.
+                gaps.push(if position == 0 { leading } else { gap });
                 cursor_x += item.width + item.trail;
             }
 
@@ -1335,13 +1356,46 @@ pub(crate) fn layout_inline_run(
                 let next = line.get(fragment.last + 1);
                 let holds_trailing = closes
                     && next.is_some_and(|next| fragment.depth < closed_from + next.straddle.closes);
-                let left = at[fragment.first]
-                    - inner_start
-                    - if holds_leading {
-                        gaps[fragment.first]
+                // Preserved white space has owners: an element holds the
+                // stretches that came while it was open.
+                // The leading stretches are the last ones before the item
+                // (those after the element opened), the trailing ones the
+                // first ones after it (those before it closed).
+                let held = |item: &Item, gap: f32, leading: bool| {
+                    let inside = |&&(depth, _): &&(usize, f32)| depth > fragment.depth;
+                    let width: f32 = if leading {
+                        item.parts
+                            .iter()
+                            .rev()
+                            .take_while(inside)
+                            .map(|p| p.1)
+                            .sum()
+                    } else {
+                        item.parts.iter().take_while(inside).map(|p| p.1).sum()
+                    };
+                    width.min(gap)
+                };
+                let leading_held = if first.preserved.is_some() {
+                    if opens {
+                        held(first, gaps[fragment.first], true)
                     } else {
                         0.0
                     }
+                } else if holds_leading {
+                    gaps[fragment.first]
+                } else {
+                    0.0
+                };
+                let trailing_held = match next {
+                    Some(next) if closes && next.preserved.is_some() => {
+                        held(next, gaps[fragment.last + 1], false)
+                    }
+                    Some(_) if holds_trailing => gaps[fragment.last + 1],
+                    _ => 0.0,
+                };
+                let left = at[fragment.first]
+                    - inner_start
+                    - leading_held
                     - if opens {
                         edges.border.left + edges.padding.left
                     } else {
@@ -1350,11 +1404,7 @@ pub(crate) fn layout_inline_run(
                 let right = at[fragment.last]
                     + last.width
                     + inner_end
-                    + if holds_trailing {
-                        gaps[fragment.last + 1]
-                    } else {
-                        0.0
-                    }
+                    + trailing_held
                     + if closes {
                         edges.padding.right + edges.border.right
                     } else {

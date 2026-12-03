@@ -5203,3 +5203,43 @@ fn a_broken_images_nowrap_alt_text_stays_on_one_line() {
     assert_eq!((image.width, image.height), (16.0 + 11.0 * 8.0, 20.0));
     assert_eq!(runs(&tree), [("aaaa   bbbb".to_owned(), 16.0, 0.0)]);
 }
+
+/// An inline element's box covers the preserved white space it holds
+/// (`pre`), as it covers a collapsed space: at its start, its end, and when
+/// it holds nothing else.
+#[test]
+fn an_inline_box_spans_the_preserved_space_it_holds() {
+    let width = |html: &str| {
+        let (doc, tree) = page(html, "div { white-space: pre; font-size: 16px }", 400.0);
+        let span = tree.get(id(&doc, "s")).expect("inline box");
+        (span.rect.x, span.rect.width)
+    };
+    let one = width(r#"<div>x<span id="s"> </span>y</div>"#);
+    let two = width(r#"<div>x<span id="s">  </span>y</div>"#);
+    assert!(one.1 > 0.0, "{one:?}");
+    assert!((two.1 - 2.0 * one.1).abs() < 0.01, "{one:?} {two:?}");
+    let lead = width(r#"<div><span id="s"> a</span></div>"#);
+    assert_eq!(lead.0, 0.0, "{lead:?}");
+    assert!((lead.1 - 2.0 * one.1).abs() < 0.5, "{lead:?} {one:?}");
+    let trail = width(r#"<div><span id="s">a </span>z</div>"#);
+    assert_eq!(trail.0, 0.0, "{trail:?}");
+    assert!((trail.1 - lead.1).abs() < 0.01, "{trail:?}");
+}
+
+/// Preserved spaces belong to the text they came from: the prompt's space
+/// before a cursor element is not the cursor's.
+#[test]
+fn an_inline_box_keeps_to_its_own_preserved_spaces() {
+    let span = |html: &str, id_: &str| {
+        let (doc, tree) = page(html, "div { white-space: pre; font-size: 16px }", 400.0);
+        let b = tree.get(id(&doc, id_)).expect("inline box");
+        (b.rect.x, b.rect.width)
+    };
+    let (_, cell) = span(r#"<div>x<span id="s"> </span></div>"#, "s");
+    let (x, w) = span(r#"<div>x <span id="s"> </span></div>"#, "s");
+    assert!((w - cell).abs() < 0.01, "{x} {w} {cell}");
+    let (x1, w1) = span(r#"<div>x <span id="s"> a </span> y</div>"#, "s");
+    assert!((w1 - 3.0 * cell).abs() < 0.5, "{x1} {w1} {cell}");
+    // The outer space sits between x and the box.
+    assert!((x1 - 2.0 * cell).abs() < 0.5, "{x1} {cell}");
+}

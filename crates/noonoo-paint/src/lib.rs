@@ -1385,6 +1385,82 @@ mod tests {
         assert_eq!(red, [Rect::new(0.0, 0.0, 24.0, 19.2)]);
     }
 
+    /// A terminal-style line: the background of an inline element covers the
+    /// preserved spaces it holds (a block cursor, a highlighted indent), and
+    /// an element holding only a space still paints.
+    #[test]
+    fn an_inline_background_covers_the_preserved_spaces_it_holds() {
+        let red = |html: &str| -> Vec<Rect> {
+            render(
+                html,
+                "p { margin: 0; white-space: pre } span { background-color: #ff0000 }",
+            )
+            .commands()
+            .iter()
+            .filter_map(|c| match c {
+                Command::FillRect { rect, color, .. } if *color == Color::rgb(255, 0, 0) => {
+                    Some(*rect)
+                }
+                _ => None,
+            })
+            .collect()
+        };
+        let cursor = red("<p>x<span> </span></p>");
+        assert_eq!(cursor.len(), 1, "{cursor:?}");
+        assert_eq!(cursor[0].width, 8.0);
+        let both = red("<p><span> a </span>z</p>");
+        assert_eq!(both, [Rect::new(0.0, 0.0, 24.0, 19.2)]);
+    }
+
+    /// Each preserved space belongs to the text node it came from: a space
+    /// before an element is the text's, not the element's, wherever the
+    /// element's own spaces sit. The terminal page is the real case: a
+    /// prompt, a space, then a cursor element holding a space.
+    #[test]
+    fn preserved_spaces_belong_to_the_text_they_came_from() {
+        let red = |html: &str| -> Vec<(f32, f32)> {
+            render(
+                html,
+                "p { margin: 0; white-space: pre } span { background-color: #ff0000 }",
+            )
+            .commands()
+            .iter()
+            .filter_map(|c| match c {
+                Command::FillRect { rect, color, .. } if *color == Color::rgb(255, 0, 0) => {
+                    Some((rect.x, rect.width))
+                }
+                _ => None,
+            })
+            .collect()
+        };
+        // 8 px a cell. A cursor after a prompt and a space.
+        assert_eq!(red("<p>x <span> </span></p>"), [(16.0, 8.0)]);
+        assert_eq!(
+            red("<p>~ &gt; <span class=cursor> </span></p>"),
+            [(32.0, 8.0)]
+        );
+        // Spaces on both edges of an element, an outer space on each side.
+        assert_eq!(red("<p>x <span> a </span> y</p>"), [(16.0, 24.0)]);
+        // Two elements around one outer space.
+        assert_eq!(
+            red("<p><span>a </span> <span> b</span></p>"),
+            [(0.0, 16.0), (24.0, 16.0)]
+        );
+        // The outer space is the text's, not the first element's.
+        assert_eq!(
+            red("<p><span>a</span> <span> b</span></p>"),
+            [(0.0, 8.0), (16.0, 16.0)]
+        );
+        assert_eq!(
+            red("<p><span>a</span> <span>b</span></p>"),
+            [(0.0, 8.0), (16.0, 8.0)]
+        );
+        // Indentation outside the element, then a space-only element.
+        assert_eq!(red("<p>  <span> </span>z</p>"), [(16.0, 8.0)]);
+        // Tabs (8 columns): a leading tab outside, one inside.
+        assert_eq!(red("<p>\t<span>\ta</span></p>"), [(64.0, 72.0)]);
+    }
+
     #[test]
     fn a_split_inline_paints_nothing_beside_its_block() {
         let list = render(
