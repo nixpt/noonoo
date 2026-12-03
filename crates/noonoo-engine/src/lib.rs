@@ -25,6 +25,7 @@ use noonoo_dom::{Change, Changes, Document, NodeData, NodeId};
 use noonoo_style::{Cascade, Interaction, Styles, Viewport};
 
 mod resources;
+mod sheets;
 
 /// A page: a DOM document, its stylesheets, and (later) its resolved layout.
 pub struct Engine {
@@ -87,8 +88,34 @@ impl Engine {
 
     /// Re-scan the document's `<style>` elements for stylesheets.
     pub fn refresh_stylesheets(&mut self) {
-        (self.style_elements, self.stylesheets) = collect_stylesheets(&self.dom);
+        (self.style_elements, self.stylesheets) = self.collect_stylesheets();
         self.cascade = None;
+    }
+
+    /// The `<style>` elements and loaded `<link>` sheets, in document order
+    /// (so cascade order is document order however the loads arrived), with
+    /// the element ids they came from.
+    fn collect_stylesheets(&self) -> (Vec<NodeId>, Vec<Stylesheet>) {
+        let elements = style_elements(&self.dom);
+        let mut sheets = Vec::new();
+        for &id in &elements {
+            if is_style(&self.dom, id) {
+                let text = self.dom.text_content(id);
+                if text.trim().is_empty() {
+                    continue;
+                }
+                let text = match &self.resources.base_url {
+                    Some(base) => sheets::absolutize_urls(&text, base),
+                    None => text,
+                };
+                if let Ok(sheet) = Stylesheet::parse(&text) {
+                    sheets.push(sheet);
+                }
+            } else {
+                sheets.extend(self.resources.sheets.for_link(id));
+            }
+        }
+        (elements, sheets)
     }
 
     /// Bring `styles` up to date with the document, its stylesheets,
@@ -100,7 +127,8 @@ impl Engine {
     /// subtrees they can reach, and a hover, focus or press moving restyles
     /// the nodes it moved between. An edit to a `<style>` element, a new
     /// viewport, or raw writes through [`Document::tree_mut`] restyle
-    /// everything.
+    /// everything, and so does any edit but to text while a rule uses
+    /// `:has()`.
     pub fn restyle(
         &mut self,
         styles: &mut Styles,
@@ -121,7 +149,7 @@ impl Engine {
             }
             _ => {
                 let cascade =
-                    Cascade::new(&self.stylesheets, viewport).with_prefers_dark(self.prefers_dark);
+                    Cascade::with_preferences(&self.stylesheets, viewport, self.prefers_dark);
                 *styles = cascade.compute(&self.dom, interaction);
                 self.cascade = Some(cascade);
                 self.dom.elements().len()
@@ -190,14 +218,14 @@ impl Engine {
         viewport: noonoo_geometry::Size,
         interaction: noonoo_style::Interaction,
     ) -> noonoo_style::Styles {
-        Cascade::new(
+        Cascade::with_preferences(
             &self.stylesheets,
             Viewport {
                 width: viewport.width,
                 height: viewport.height,
             },
+            self.prefers_dark,
         )
-        .with_prefers_dark(self.prefers_dark)
         .compute(&self.dom, interaction)
     }
 
@@ -213,16 +241,18 @@ impl Engine {
 
     /// Whether the host prefers a dark colour scheme (default: light). It
     /// decides `light-dark()` for an element whose `color-scheme` lists both
-    /// `light` and `dark`; a page that sets no `color-scheme` stays light.
-    /// Takes effect at the next restyle.
+    /// `light` and `dark` (a page that sets no `color-scheme` stays light),
+    /// and `@media (prefers-color-scheme)`. Takes effect at the next
+    /// restyle.
     pub fn set_prefers_dark(&mut self, prefers_dark: bool) {
         self.prefers_dark = prefers_dark;
         self.cascade = None;
     }
 
     /// The canvas background for `styles`: the root element's background
-    /// colour or, when that is transparent, the body's (CSS Backgrounds 3,
-    /// section 2.11.2). `None` when neither paints.
+    /// colour or, when the root has neither a colour nor a background image,
+    /// the body's (CSS Backgrounds 3, section 2.11.2). `None` when neither
+    /// paints.
     pub fn canvas(&self, styles: &noonoo_style::Styles) -> Option<noonoo_paint::Canvas> {
         let root = *self.dom.get_elements_by_tag_name("html").first()?;
         let painted = |node: NodeId| {
@@ -232,7 +262,15 @@ impl Engine {
                 source: node,
             })
         };
+        // The body's background propagates only when the root has neither a
+        // colour nor an image; a root image paints as the root's own.
+        let root_style = styles.get(root)?;
+        let root_image =
+            root_style.background_image.is_some() || root_style.background_url.is_some();
         painted(root).or_else(|| {
+            if root_image {
+                return None;
+            }
             let body = self
                 .dom
                 .tree()
@@ -280,24 +318,14 @@ impl Engine {
 /// A `<style>` whose text is empty or fails to parse is skipped; a page with a
 /// broken stylesheet still yields its DOM.
 /// The document's `<style>` elements, and the stylesheets parsed from them.
-fn collect_stylesheets(dom: &Document) -> (Vec<NodeId>, Vec<Stylesheet>) {
-    let elements = style_elements(dom);
-    let sheets = elements
-        .iter()
-        .filter_map(|&id| {
-            let text = dom.text_content(id);
-            if text.trim().is_empty() {
-                None
-            } else {
-                Stylesheet::parse(&text).ok()
-            }
-        })
-        .collect();
-    (elements, sheets)
-}
-
+/// The `<style>` and `<link>` elements, in document order.
 fn style_elements(dom: &Document) -> Vec<NodeId> {
-    dom.get_elements_by_tag_name("style")
+    dom.elements()
+        .into_iter()
+        .filter(|&id| {
+            matches!(dom.node(id), Some(NodeData::Element(e)) if e.name == "style" || e.name == "link")
+        })
+        .collect()
 }
 
 fn is_style(dom: &Document, id: NodeId) -> bool {
@@ -395,3 +423,7 @@ mod tests {
         assert!(!list.is_empty());
     }
 }
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;

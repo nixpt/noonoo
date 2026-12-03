@@ -590,6 +590,10 @@ pub(crate) fn apply(
         Property::BackgroundImage => {
             style.background_image =
                 crate::gradient::parse(values, font_size, root, viewport, style.color);
+            style.background_url = values.iter().find_map(|value| match value {
+                Value::Url(url) => Some(url.clone()),
+                _ => None,
+            });
         }
         Property::FontWeight => set_font_weight(&mut style.font_weight, values),
         Property::FontStyle => {
@@ -1082,7 +1086,10 @@ fn copy_property(dst: &mut ComputedStyle, src: &ComputedStyle, property: &Proper
         Property::ColumnGap => dst.column_gap = src.column_gap,
         Property::Color => dst.color = src.color,
         Property::BackgroundColor => dst.background_color = src.background_color,
-        Property::BackgroundImage => dst.background_image = src.background_image.clone(),
+        Property::BackgroundImage => {
+            dst.background_image = src.background_image.clone();
+            dst.background_url = src.background_url.clone();
+        }
         Property::FontSize => dst.font_size = src.font_size,
         Property::FontWeight => dst.font_weight = src.font_weight,
         Property::FontStyle => dst.font_style = src.font_style,

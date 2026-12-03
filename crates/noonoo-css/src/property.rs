@@ -889,8 +889,7 @@ fn expand_border_side(values: Vec<Value>, important: bool, index: usize) -> Vec<
 /// `background: …` → `background-color` and `background-image`.
 ///
 /// The shorthand resets both longhands: the colour it names (or `transparent`),
-/// and the gradient it names (or `none`). Other image kinds (`url()`) are not
-/// modelled and leave `background-image: none`.
+/// and the gradient or `url()` image it names (or `none`).
 fn expand_background(values: Vec<Value>, important: bool) -> Vec<Declaration> {
     let color = values
         .iter()
@@ -907,6 +906,7 @@ fn expand_background(values: Vec<Value>, important: bool) -> Vec<Declaration> {
     let image = values
         .iter()
         .find(|value| value.is_gradient())
+        .or_else(|| values.iter().find(|value| matches!(value, Value::Url(_))))
         .cloned()
         .unwrap_or_else(|| Value::Keyword("none".into()));
     vec![
@@ -1241,8 +1241,8 @@ mod tests {
             decls[0].values,
             vec![Value::Color(Color::rgb(0xee, 0xee, 0xee))]
         );
-        // `url()` images are not modelled, so the image longhand resets.
-        assert_eq!(decls[1].values, vec![Value::Keyword("none".into())]);
+        // A `url()` image is kept (it is not `none`), though not painted.
+        assert_eq!(decls[1].values, vec![Value::Url("bg.png".into())]);
 
         // A shorthand that names no colour resets to transparent.
         let none = parse_declaration("background", "none", false).unwrap();

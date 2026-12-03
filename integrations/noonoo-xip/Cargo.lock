@@ -298,7 +298,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "noonoo-caps"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "noonoo-css",
  "noonoo-dom",
@@ -306,22 +306,22 @@ dependencies = [
 
 [[package]]
 name = "noonoo-css"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "noonoo-parse",
 ]
 
 [[package]]
 name = "noonoo-dom"
-version = "0.20.0"
+version = "0.21.0"
 
 [[package]]
 name = "noonoo-parse"
-version = "0.20.0"
+version = "0.21.0"
 
 [[package]]
 name = "noonoo-xip"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "chrono",
  "noonoo-caps",

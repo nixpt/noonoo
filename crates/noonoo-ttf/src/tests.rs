@@ -1066,3 +1066,84 @@ fn the_x_height_comes_from_os2_or_the_x_glyph() {
         10.0
     );
 }
+
+#[test]
+fn generic_families_resolve_through_the_set() {
+    let serif = Font::parse(&minimal_font_with_em(1000)).unwrap();
+    let sans = Font::parse(&minimal_font_with_em(2000)).unwrap();
+    let mono = Font::parse(&minimal_font_with_em(3000)).unwrap();
+    let mut set = FontSet::new();
+    set.add("DejaVu Serif", 400, false, &serif);
+    set.add("DejaVu Sans", 400, false, &sans);
+    set.add("DejaVu Sans Mono", 400, false, &mono);
+    let em = |list: &[&str]| {
+        let families: Vec<String> = list.iter().map(|s| (*s).to_owned()).collect();
+        set.select_best(&families, 400, false)
+            .map(|f| f.units_per_em())
+    };
+    // The built-in table maps each generic to common installed names.
+    assert_eq!(em(&["serif"]), Some(1000));
+    assert_eq!(em(&["sans-serif"]), Some(2000));
+    assert_eq!(em(&["monospace"]), Some(3000));
+    assert_eq!(em(&["system-ui"]), Some(2000));
+    assert_eq!(em(&["ui-monospace"]), Some(3000));
+    assert_eq!(em(&["UI-Serif"]), Some(1000));
+    // A named family still wins over the generic after it, and the chain
+    // falls through to the generic when the name is absent.
+    assert_eq!(em(&["Missing", "monospace"]), Some(3000));
+    assert_eq!(em(&["DejaVu Sans", "serif"]), Some(2000));
+}
+
+#[test]
+fn host_can_replace_a_generic_family() {
+    let a = Font::parse(&minimal_font_with_em(1000)).unwrap();
+    let b = Font::parse(&minimal_font_with_em(2000)).unwrap();
+    let mut set = FontSet::new();
+    set.add("Alpha", 400, false, &a);
+    set.add("Beta", 400, false, &b);
+    set.set_generic("serif", ["Beta"]);
+    let families = vec!["serif".to_owned()];
+    assert_eq!(
+        set.select_best(&families, 400, false)
+            .unwrap()
+            .units_per_em(),
+        2000
+    );
+}
+
+#[test]
+fn unmapped_generic_with_no_faces_is_none() {
+    let a = Font::parse(&minimal_font_with_em(1000)).unwrap();
+    let mut set = FontSet::new();
+    set.add("Alpha", 400, false, &a);
+    let families = vec!["serif".to_owned()];
+    assert!(set.select_best(&families, 400, false).is_none());
+}
+
+#[test]
+fn a_face_registered_under_the_generic_name_wins_over_the_table() {
+    let mono = Font::parse(&minimal_font_with_em(3000)).unwrap();
+    let universal = Font::parse(&minimal_font_with_em(2000)).unwrap();
+    let table = Font::parse(&minimal_font_with_em(1000)).unwrap();
+    let mut set = FontSet::new();
+    set.add("", 400, false, &universal);
+    set.add("DejaVu Sans Mono", 400, false, &table);
+    set.add("monospace", 400, false, &mono);
+    let families = vec!["monospace".to_owned()];
+    assert_eq!(
+        set.select_best(&families, 400, false)
+            .unwrap()
+            .units_per_em(),
+        3000
+    );
+    // Without a literal face the table still applies, before the universal.
+    let mut set = FontSet::new();
+    set.add("", 400, false, &universal);
+    set.add("DejaVu Sans Mono", 400, false, &table);
+    assert_eq!(
+        set.select_best(&families, 400, false)
+            .unwrap()
+            .units_per_em(),
+        1000
+    );
+}
