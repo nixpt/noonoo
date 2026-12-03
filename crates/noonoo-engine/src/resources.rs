@@ -15,6 +15,7 @@ pub(crate) struct Resources {
     pub(crate) base_url: Option<String>,
     pub(crate) completions: Completions,
     pub(crate) sheets: crate::sheets::Sheets,
+    pub(crate) fonts: crate::fonts::Fonts,
     /// Each source as written, once requested (loaded, failed or pending).
     requested: HashSet<String>,
     /// Pending requests → the source as written.
@@ -62,6 +63,7 @@ impl Engine {
             return 0;
         }
         let mut started = self.load_links();
+        started += self.load_fonts();
         let Some(loader) = &self.resources.loader else {
             return started;
         };
@@ -95,6 +97,10 @@ impl Engine {
         let mut changed = false;
         let mut sheets_changed = false;
         for loaded in self.resources.completions.drain() {
+            if self.resources.fonts.owns(loaded.id) {
+                changed |= self.font_arrived(loaded.id, loaded.result);
+                continue;
+            }
             if self.resources.sheets.owns(loaded.id) {
                 let index = self.resources.sheets.take(loaded.id);
                 sheets_changed |= self.sheet_arrived(index, loaded.result);
@@ -110,6 +116,8 @@ impl Engine {
         }
         if sheets_changed {
             self.refresh_stylesheets();
+            // A new sheet may declare faces.
+            self.load_fonts();
         }
         changed || sheets_changed
     }
