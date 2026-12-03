@@ -636,6 +636,7 @@ pub struct Cascade {
     rules: Vec<Rule>,
     index: RuleIndex,
     viewport: Viewport,
+    prefers_dark: bool,
     id: u64,
 }
 
@@ -650,8 +651,18 @@ impl Cascade {
             rules,
             index,
             viewport,
+            prefers_dark: false,
             id: NEXT_CASCADE.fetch_add(1, Ordering::Relaxed),
         }
+    }
+
+    /// Whether the host prefers a dark colour scheme (default: light). It
+    /// decides `light-dark()` for an element whose `color-scheme` lists both
+    /// `light` and `dark`. A host that follows the system setting passes it
+    /// here; `@media (prefers-color-scheme)` still answers `light`.
+    pub fn with_prefers_dark(mut self, prefers_dark: bool) -> Self {
+        self.prefers_dark = prefers_dark;
+        self
     }
 
     /// The viewport `@media` rules and viewport units were settled for.
@@ -871,6 +882,7 @@ impl Cascade {
             &mut inherited.root_font_size,
             first_element,
             viewport,
+            self.prefers_dark,
         );
 
         if generates_content(doc, id) {
@@ -892,6 +904,7 @@ impl Cascade {
                     &mut inherited.root_font_size,
                     &mut false,
                     viewport,
+                    self.prefers_dark,
                 )
                 .style;
                 pass.generated.push(Pending {
@@ -991,6 +1004,7 @@ fn resolve(
     root_font_size: &mut f32,
     first_element: &mut bool,
     viewport: Viewport,
+    prefers_dark: bool,
 ) -> Resolved {
     let parent_font = parent.map(|s| s.font_size).unwrap_or(16.0);
 
@@ -1026,7 +1040,13 @@ fn resolve(
 
     // `color` first, so `currentColor` in any other property sees it.
     let mut ordered: Vec<(&Property, &Candidate)> = winners.iter().collect();
-    ordered.sort_by_key(|(property, _)| !matches!(property, Property::Color));
+    // The scheme before `color` (`light-dark()` needs it), `color` before
+    // the rest.
+    ordered.sort_by_key(|(property, _)| match property {
+        Property::ColorScheme => 0,
+        Property::Color => 1,
+        _ => 2,
+    });
     for (property, candidate) in ordered {
         if matches!(
             property,
@@ -1047,6 +1067,7 @@ fn resolve(
             *root_font_size,
             viewport,
             parent,
+            prefers_dark,
         );
     }
 

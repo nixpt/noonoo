@@ -753,6 +753,9 @@ pub struct ComputedStyle {
     pub grid_row: GridRange,
     /// `color`.
     pub color: Color,
+    /// Whether the used `color-scheme` is dark: what `light-dark()` picks.
+    /// Inherited.
+    pub dark_scheme: bool,
     /// `background-color`.
     pub background_color: Color,
     /// `background-image`, when it is a gradient.
@@ -864,6 +867,7 @@ impl Default for ComputedStyle {
             grid_column: GridRange::default(),
             grid_row: GridRange::default(),
             color: Color::BLACK,
+            dark_scheme: false,
             background_color: Color::TRANSPARENT,
             background_image: None,
             font_size: 16.0,
@@ -953,6 +957,7 @@ impl ComputedStyle {
     pub fn inherited_from(parent: &ComputedStyle) -> ComputedStyle {
         ComputedStyle {
             color: parent.color,
+            dark_scheme: parent.dark_scheme,
             font_size: parent.font_size,
             font_weight: parent.font_weight,
             font_style: parent.font_style,
