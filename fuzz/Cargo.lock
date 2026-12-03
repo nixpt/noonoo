@@ -71,14 +71,14 @@ dependencies = [
 
 [[package]]
 name = "noonoo-css"
-version = "0.20.1"
+version = "0.21.0"
 dependencies = [
  "noonoo-parse",
 ]
 
 [[package]]
 name = "noonoo-dom"
-version = "0.20.1"
+version = "0.21.0"
 
 [[package]]
 name = "noonoo-fuzz"
@@ -93,7 +93,7 @@ dependencies = [
 
 [[package]]
 name = "noonoo-html"
-version = "0.20.1"
+version = "0.21.0"
 dependencies = [
  "noonoo-dom",
  "noonoo-parse",
@@ -101,18 +101,18 @@ dependencies = [
 
 [[package]]
 name = "noonoo-json"
-version = "0.20.1"
+version = "0.21.0"
 dependencies = [
  "noonoo-parse",
 ]
 
 [[package]]
 name = "noonoo-parse"
-version = "0.20.1"
+version = "0.21.0"
 
 [[package]]
 name = "noonoo-toml"
-version = "0.20.1"
+version = "0.21.0"
 dependencies = [
  "noonoo-json",
  "noonoo-parse",
