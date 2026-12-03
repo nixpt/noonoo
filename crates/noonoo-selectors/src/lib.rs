@@ -268,8 +268,11 @@ pub struct MatchContext {
     pub active: bool,
 }
 
+mod budget;
 mod matching;
 mod parse;
 mod relative;
 #[cfg(test)]
 mod tests;
+
+pub use budget::{DEFAULT_MATCH_STEPS, with_match_budget};

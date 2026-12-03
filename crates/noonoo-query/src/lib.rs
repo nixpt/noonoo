@@ -209,6 +209,11 @@ fn unevaluated(selector: &ComplexSelector) -> Option<&str> {
     })
 }
 
+/// Run one query with a fresh `:has()` work budget.
+fn with_budget<R>(f: impl FnOnce() -> R) -> R {
+    noonoo_selectors::with_match_budget(noonoo_selectors::DEFAULT_MATCH_STEPS, f)
+}
+
 fn is_match(doc: &Document, node: NodeId, selectors: &SelectorList) -> bool {
     ElementRef::new(doc, node)
         .is_some_and(|element| selectors.matches(&element, MatchContext::default()))
@@ -228,7 +233,8 @@ fn matching_under<'a>(
 
 /// Whether `node` is an element matching `selector`.
 pub fn matches(doc: &Document, node: NodeId, selector: &str) -> Result<bool, ParseError> {
-    Ok(is_match(doc, node, &parse(selector)?))
+    let selectors = parse(selector)?;
+    Ok(with_budget(|| is_match(doc, node, &selectors)))
 }
 
 /// The first element in the document matching `selector`.
@@ -251,7 +257,7 @@ pub fn query_selector_in(
     selector: &str,
 ) -> Result<Option<NodeId>, ParseError> {
     let selectors = parse(selector)?;
-    Ok(matching_under(doc, root, &selectors).next())
+    Ok(with_budget(|| matching_under(doc, root, &selectors).next()))
 }
 
 /// Every descendant of `root` matching `selector`, in document order:
@@ -265,5 +271,7 @@ pub fn query_selector_all_in(
     selector: &str,
 ) -> Result<Vec<NodeId>, ParseError> {
     let selectors = parse(selector)?;
-    Ok(matching_under(doc, root, &selectors).collect())
+    Ok(with_budget(|| {
+        matching_under(doc, root, &selectors).collect()
+    }))
 }

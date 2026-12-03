@@ -777,9 +777,12 @@ impl Cascade {
         };
         let mut pass = Pass::new(interaction);
         let mut first_element = true;
-        for id in doc.elements() {
-            self.style_element(doc, id, &mut styles, &mut pass, &mut first_element);
-        }
+        // One budget for `:has()` work across the whole pass.
+        noonoo_selectors::with_match_budget(noonoo_selectors::DEFAULT_MATCH_STEPS, || {
+            for id in doc.elements() {
+                self.style_element(doc, id, &mut styles, &mut pass, &mut first_element);
+            }
+        });
         place_generated(&mut styles, doc, pass.generated);
         styles
     }
@@ -900,15 +903,18 @@ impl Cascade {
         let mut pass = Pass::new(interaction);
         let mut restyled = HashSet::new();
         let mut styled = 0;
-        for root in roots {
-            for id in tree.descendants(root) {
-                if doc.element(id).is_some() {
-                    self.style_element(doc, id, styles, &mut pass, &mut false);
-                    restyled.insert(id);
-                    styled += 1;
+        // One budget for `:has()` work across the whole pass.
+        noonoo_selectors::with_match_budget(noonoo_selectors::DEFAULT_MATCH_STEPS, || {
+            for root in roots {
+                for id in tree.descendants(root) {
+                    if doc.element(id).is_some() {
+                        self.style_element(doc, id, styles, &mut pass, &mut false);
+                        restyled.insert(id);
+                        styled += 1;
+                    }
                 }
             }
-        }
+        });
 
         // Generated boxes in document order: fresh ones for the restyled
         // owners, the old ones for the rest.

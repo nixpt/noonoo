@@ -418,3 +418,28 @@ fn has_finds_the_hovered_focused_and_pressed() {
         }
     }
 }
+
+/// A stylesheet pass has a bounded amount of `:has()` work: past it, the
+/// rule stops matching and the pass still ends with every element styled.
+#[test]
+fn a_pass_with_a_costly_has_rule_is_cut_off_and_finishes() {
+    let n = 4000;
+    let html = format!("<!doctype html><body>{}", "<a><b></b></a>".repeat(n));
+    let doc = noonoo_html::parse(&html);
+    let sheet = Stylesheet::parse("a:has(~ a) { color: red } a { font-size: 30px }").unwrap();
+    let cascade = Cascade::new(&[sheet], Viewport::DEFAULT);
+    let styles = cascade.compute(&doc, Interaction::default());
+    let anchors = doc.get_elements_by_tag_name("a");
+    assert_eq!(anchors.len(), n);
+    let red = anchors
+        .iter()
+        .filter(|&&a| styles.get(a).unwrap().color == Color::rgb(255, 0, 0))
+        .count();
+    assert!(red > 0 && red < n - 1, "{red}");
+    // The rest of the rules still apply to every one.
+    assert!(
+        anchors
+            .iter()
+            .all(|&a| styles.get(a).unwrap().font_size == 30.0)
+    );
+}

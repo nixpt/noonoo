@@ -30,6 +30,10 @@ impl RelativeSelector {
     /// which compounds each could be: the cost grows with the tree and the
     /// selector, not with the ways to pair them.
     pub fn matches_from<E: Element>(&self, anchor: &E) -> bool {
+        if !budget::has_left() {
+            return false;
+        }
+        let _in_has = budget::InHas::enter();
         let selector = &self.selector;
         let count = selector.compounds.len();
         if count == 0 || count > MAX_COMPOUNDS || selector.combinators.len() + 1 != count {
@@ -40,6 +44,7 @@ impl RelativeSelector {
             Combinator::Descendant | Combinator::Child => anchor.children(),
             Combinator::AdjacentSibling | Combinator::GeneralSibling => anchor.next_siblings(),
         };
+        budget::spend(starts.len() as u64 + 1);
         let mut levels = vec![Level {
             elements: starts.into_iter(),
             parent: 0,
@@ -49,6 +54,9 @@ impl RelativeSelector {
         }];
         let mut first = true;
         while let Some(level) = levels.last_mut() {
+            if !budget::has_left() {
+                return false;
+            }
             let Some(element) = level.elements.next() else {
                 levels.pop();
                 continue;
@@ -62,6 +70,7 @@ impl RelativeSelector {
                 Combinator::AdjacentSibling => first,
             };
             first = false;
+            budget::spend(count as u64);
 
             let mut matched: Matched = 0;
             for (i, compound) in selector.compounds.iter().enumerate() {

@@ -16,11 +16,13 @@ impl SelectorList {
         element: &E,
         ctx: MatchContext,
     ) -> Option<Specificity> {
-        self.selectors
-            .iter()
-            .filter(|selector| selector.matches(element, ctx))
-            .map(ComplexSelector::specificity)
-            .max()
+        budget::scoped(|| {
+            self.selectors
+                .iter()
+                .filter(|selector| selector.matches(element, ctx))
+                .map(ComplexSelector::specificity)
+                .max()
+        })
     }
 
     /// The specificity of the most specific selector that styles
@@ -32,11 +34,13 @@ impl SelectorList {
         ctx: MatchContext,
         pseudo: &str,
     ) -> Option<Specificity> {
-        self.selectors
-            .iter()
-            .filter(|selector| selector.matches_pseudo(element, ctx, pseudo))
-            .map(ComplexSelector::specificity)
-            .max()
+        budget::scoped(|| {
+            self.selectors
+                .iter()
+                .filter(|selector| selector.matches_pseudo(element, ctx, pseudo))
+                .map(ComplexSelector::specificity)
+                .max()
+        })
     }
 
     /// The highest specificity across all selectors, regardless of matching.
@@ -55,7 +59,7 @@ impl ComplexSelector {
         if self.compounds.is_empty() {
             return false;
         }
-        self.match_at(self.compounds.len() - 1, element, ctx)
+        budget::scoped(|| self.match_at(self.compounds.len() - 1, element, ctx))
     }
 
     /// Whether this selector styles `element`'s `::pseudo`: the last
@@ -72,12 +76,15 @@ impl ComplexSelector {
         if !names_it || rest.iter().any(|c| c.pseudo_element.is_some()) {
             return false;
         }
-        last.matches_element(element, ctx)
-            && self.match_left(self.compounds.len() - 1, element, ctx)
+        budget::scoped(|| {
+            last.matches_element(element, ctx)
+                && self.match_left(self.compounds.len() - 1, element, ctx)
+        })
     }
 
     /// Match `compounds[index]` against `element`, then walk leftward.
     fn match_at<E: Element>(&self, index: usize, element: &E, ctx: MatchContext) -> bool {
+        budget::spend(1);
         if !self.compounds[index].matches(element, ctx) {
             return false;
         }
