@@ -83,9 +83,9 @@ pub struct Font {
     /// Legacy pair-kerning adjustments, sorted by `(left, right)`.
     kern: Vec<kern::Pair>,
     cmap: Option<Cmap>,
-    /// The `CBLC` and `CBDT` tables' offsets, when the font has colour
-    /// bitmaps.
-    color_bitmaps: Option<(usize, usize)>,
+    /// The `CBLC` offset and length and the `CBDT` offset, when the font
+    /// has colour bitmaps.
+    color_bitmaps: Option<(usize, usize, usize)>,
     /// `OS/2.xAvgCharWidth`, if present and positive.
     average_char_width: Option<i16>,
     /// `OS/2.sxHeight` (version 2 on), if present and positive.
@@ -107,6 +107,7 @@ impl Font {
         reader.skip(6)?; // searchRange, entrySelector, rangeShift
 
         let mut tables: Vec<([u8; 4], usize, usize)> = Vec::new();
+        reader.expect_records(num_tables as usize, 16)?;
         for _ in 0..num_tables {
             let tag = reader.tag()?;
             let _checksum = reader.u32()?;
@@ -119,6 +120,13 @@ impl Font {
                 .iter()
                 .find(|(name, _, _)| name == tag)
                 .map(|(_, offset, _)| *offset)
+        };
+
+        let table_length = |tag: &[u8; 4]| {
+            tables
+                .iter()
+                .find(|(name, _, _)| name == tag)
+                .map_or(0, |(_, _, length)| *length)
         };
 
         // `head` — units per em (and a magic-number sanity check).
@@ -166,6 +174,8 @@ impl Font {
         if let Some(loca_offset) = table(b"loca") {
             let mut loca_reader = Reader::new(data);
             loca_reader.seek(loca_offset);
+            let entry = if index_to_loc_format == 0 { 2 } else { 4 };
+            loca_reader.expect_records(num_glyphs as usize + 1, entry)?;
             for _ in 0..num_glyphs as usize + 1 {
                 let offset = if index_to_loc_format == 0 {
                     loca_reader.u16()? as u32 * 2
@@ -185,7 +195,9 @@ impl Font {
             None => Vec::new(),
         };
 
-        let color_bitmaps = table(b"CBLC").zip(table(b"CBDT"));
+        let color_bitmaps = table(b"CBLC")
+            .zip(table(b"CBDT"))
+            .map(|(cblc, cbdt)| (cblc, table_length(b"CBLC"), cbdt));
 
         // `OS/2.xAvgCharWidth`, when the table has one worth using.
         let average_char_width = match table(b"OS/2") {
@@ -323,8 +335,8 @@ impl Font {
     /// `glyph`'s colour bitmap (`CBLC`/`CBDT`), from the largest strike that
     /// has one; `None` when the font has none for it.
     pub fn color_bitmap(&self, glyph: u16) -> Option<ColorBitmap<'_>> {
-        let (cblc, cbdt) = self.color_bitmaps?;
-        cbdt::bitmap(&self.data, cblc, cbdt, glyph)
+        let (cblc, cblc_length, cbdt) = self.color_bitmaps?;
+        cbdt::bitmap(&self.data, cblc, cblc_length, cbdt, glyph)
     }
 
     /// The legacy pair-kerning adjustment between two glyphs, in font units.
