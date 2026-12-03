@@ -89,7 +89,12 @@ dependencies = [
  "noonoo-html",
  "noonoo-json",
  "noonoo-toml",
+ "noonoo-ttf",
 ]
+
+[[package]]
+name = "noonoo-geometry"
+version = "0.20.1"
 
 [[package]]
 name = "noonoo-html"
@@ -107,8 +112,64 @@ dependencies = [
 ]
 
 [[package]]
+name = "noonoo-layout"
+version = "0.20.1"
+dependencies = [
+ "noonoo-css",
+ "noonoo-dom",
+ "noonoo-geometry",
+ "noonoo-style",
+ "noonoo-text",
+]
+
+[[package]]
+name = "noonoo-paint"
+version = "0.20.1"
+dependencies = [
+ "noonoo-css",
+ "noonoo-dom",
+ "noonoo-geometry",
+ "noonoo-json",
+ "noonoo-layout",
+ "noonoo-style",
+ "noonoo-text",
+]
+
+[[package]]
 name = "noonoo-parse"
 version = "0.21.0"
+
+[[package]]
+name = "noonoo-query"
+version = "0.20.1"
+dependencies = [
+ "noonoo-dom",
+ "noonoo-parse",
+ "noonoo-selectors",
+]
+
+[[package]]
+name = "noonoo-selectors"
+version = "0.20.1"
+dependencies = [
+ "noonoo-css",
+ "noonoo-parse",
+]
+
+[[package]]
+name = "noonoo-style"
+version = "0.20.1"
+dependencies = [
+ "noonoo-css",
+ "noonoo-dom",
+ "noonoo-query",
+ "noonoo-selectors",
+ "noonoo-text",
+]
+
+[[package]]
+name = "noonoo-text"
+version = "0.20.1"
 
 [[package]]
 name = "noonoo-toml"
@@ -116,6 +177,16 @@ version = "0.21.0"
 dependencies = [
  "noonoo-json",
  "noonoo-parse",
+]
+
+[[package]]
+name = "noonoo-ttf"
+version = "0.20.1"
+dependencies = [
+ "noonoo-geometry",
+ "noonoo-paint",
+ "noonoo-parse",
+ "noonoo-text",
 ]
 
 [[package]]
