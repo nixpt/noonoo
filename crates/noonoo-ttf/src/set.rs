@@ -20,7 +20,110 @@ pub struct FontSet<'a> {
     faces: Vec<Face<'a>>,
     /// Faces tried, in order, for characters the selected face lacks.
     fallbacks: Vec<&'a Font>,
+    /// Generic family keyword (lower case) to the family names it stands for.
+    generics: Vec<(String, Vec<String>)>,
 }
+
+/// The built-in generic-family table: common installed names per platform
+/// family (Linux, macOS, Windows), with no fontconfig or system query. A
+/// host that knows its own fonts replaces entries with
+/// [`FontSet::set_generic`].
+const DEFAULT_GENERICS: &[(&str, &[&str])] = &[
+    (
+        "serif",
+        &[
+            "Times New Roman",
+            "Liberation Serif",
+            "DejaVu Serif",
+            "Noto Serif",
+            "Times",
+        ],
+    ),
+    (
+        "sans-serif",
+        &[
+            "Arial",
+            "Liberation Sans",
+            "DejaVu Sans",
+            "Noto Sans",
+            "Helvetica",
+        ],
+    ),
+    (
+        "monospace",
+        &[
+            "Courier New",
+            "Liberation Mono",
+            "DejaVu Sans Mono",
+            "Noto Sans Mono",
+            "Menlo",
+            "Consolas",
+        ],
+    ),
+    (
+        "cursive",
+        &["Comic Sans MS", "Apple Chancery", "URW Chancery L"],
+    ),
+    ("fantasy", &["Impact", "Papyrus"]),
+    (
+        "system-ui",
+        &[
+            "Segoe UI",
+            "Cantarell",
+            "Noto Sans",
+            "DejaVu Sans",
+            "Liberation Sans",
+            "Arial",
+            "Helvetica",
+        ],
+    ),
+    (
+        "ui-serif",
+        &[
+            "Times New Roman",
+            "Liberation Serif",
+            "DejaVu Serif",
+            "Noto Serif",
+            "Times",
+        ],
+    ),
+    (
+        "ui-sans-serif",
+        &[
+            "Segoe UI",
+            "Cantarell",
+            "Noto Sans",
+            "DejaVu Sans",
+            "Liberation Sans",
+            "Arial",
+            "Helvetica",
+        ],
+    ),
+    (
+        "ui-monospace",
+        &[
+            "Menlo",
+            "Consolas",
+            "DejaVu Sans Mono",
+            "Liberation Mono",
+            "Noto Sans Mono",
+            "Courier New",
+        ],
+    ),
+    (
+        "math",
+        &[
+            "STIX Two Math",
+            "Cambria Math",
+            "DejaVu Serif",
+            "Liberation Serif",
+        ],
+    ),
+    (
+        "emoji",
+        &["Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji"],
+    ),
+];
 
 impl Default for FontSet<'_> {
     fn default() -> Self {
@@ -34,7 +137,37 @@ impl<'a> FontSet<'a> {
         Self {
             faces: Vec::new(),
             fallbacks: Vec::new(),
+            generics: DEFAULT_GENERICS
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), v.iter().map(|n| (*n).to_owned()).collect()))
+                .collect(),
         }
+    }
+
+    /// Replace what a generic family keyword (`serif`, `sans-serif`,
+    /// `monospace`, `cursive`, `fantasy`, `system-ui`, `ui-*`, `math`,
+    /// `emoji`) stands for: the family names tried, in order, where the
+    /// keyword appears in a family list.
+    pub fn set_generic<I, S>(&mut self, keyword: &str, families: I) -> &mut Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let key = keyword.trim().to_ascii_lowercase();
+        let list: Vec<String> = families.into_iter().map(Into::into).collect();
+        match self.generics.iter_mut().find(|(k, _)| *k == key) {
+            Some(entry) => entry.1 = list,
+            None => self.generics.push((key, list)),
+        }
+        self
+    }
+
+    fn generic(&self, name: &str) -> Option<&[String]> {
+        let name = name.trim();
+        self.generics
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_slice())
     }
 
     /// Register `font` as a face of `family` at `weight` (100–900) and style.
@@ -83,7 +216,12 @@ impl<'a> FontSet<'a> {
         }
         families
             .iter()
-            .find_map(|family| self.select(family, weight, italic))
+            .find_map(|family| match self.generic(family) {
+                Some(names) => names
+                    .iter()
+                    .find_map(|name| self.select(name, weight, italic)),
+                None => self.select(family, weight, italic),
+            })
             .or_else(|| self.select_universal(weight, italic))
     }
 
