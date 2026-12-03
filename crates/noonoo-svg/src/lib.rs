@@ -13,12 +13,18 @@
 //! by a line to the endpoint), `fill` / `stroke` / `stroke-width` / `opacity`,
 //! `transform` (`translate` + `scale`), and `viewBox` fit. Not yet: gradients,
 //! clips, masks, text, and multi-subpath fills.
+//!
+//! The other way round, [`to_svg`] writes a paint command list as SVG
+//! (glyph outlines shared through `<defs>`; see [`WriteOptions`]).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
 mod parse;
 mod render;
+mod write;
+
+pub use write::{WriteOptions, to_svg};
 
 use noonoo_css::Color;
 use noonoo_geometry::Size;
