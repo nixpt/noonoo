@@ -6,6 +6,11 @@
 //! ([`Command::FillContours`]) becomes one `<path>` per *distinct* glyph in
 //! `<defs>`, drawn wherever it occurs with a `<use>`.
 //!
+//! Text is written with characters XML 1.0 forbids replaced by U+FFFD, and a
+//! command holding a non-finite number (NaN, infinity) is skipped, so the
+//! output is always well-formed XML with valid numbers. A skipped push opens a
+//! plain `<g>` instead, keeping its pop balanced.
+//!
 //! The text is deterministic: the same commands and options give the same
 //! bytes (numbers are rounded to two decimals; ids count up in order of first
 //! use).
@@ -111,6 +116,16 @@ impl Writer<'_> {
     fn command(&mut self, command: &Command) {
         if !matches!(command, Command::FillContours { .. }) {
             self.close_row();
+        }
+        if !finite(command) {
+            if matches!(
+                command,
+                Command::PushLayer { .. } | Command::PushTransform { .. }
+            ) {
+                self.body.push_str("<g>");
+                self.open.push(Open::Layer);
+            }
+            return;
         }
         match command {
             Command::FillRect {
@@ -439,7 +454,8 @@ impl Writer<'_> {
         while self.open.pop().is_some() {
             self.body.push_str("</g>");
         }
-        let (w, h) = (num(self.size.width), num(self.size.height));
+        let clean = |v: f32| if v.is_finite() { v.max(0.0) } else { 0.0 };
+        let (w, h) = (num(clean(self.size.width)), num(clean(self.size.height)));
         let mut out = String::new();
         let _ = write!(
             out,
@@ -463,6 +479,65 @@ impl Writer<'_> {
         }
         out.push_str("</svg>");
         out
+    }
+}
+
+/// Whether every number in `command` is finite.
+fn finite(command: &Command) -> bool {
+    let rect = |r: &Rect| [r.x, r.y, r.width, r.height].iter().all(|v| v.is_finite());
+    let radius = |r: &(f32, f32, f32, f32)| [r.0, r.1, r.2, r.3].iter().all(|v| v.is_finite());
+    match command {
+        Command::FillRect {
+            rect: r, radius: q, ..
+        } => rect(r) && radius(q),
+        Command::FillGradient {
+            rect: r,
+            geometry,
+            stops,
+            ..
+        } => {
+            rect(r)
+                && stops.iter().all(|s| s.offset.is_finite())
+                && match geometry {
+                    GradientGeometry::Linear { from, to } => {
+                        [from.x, from.y, to.x, to.y].iter().all(|v| v.is_finite())
+                    }
+                    GradientGeometry::Radial { center, radius } => {
+                        [center.x, center.y, radius.0, radius.1]
+                            .iter()
+                            .all(|v| v.is_finite())
+                    }
+                }
+        }
+        Command::FillPolygon { points, .. } => {
+            points.iter().all(|p| p.x.is_finite() && p.y.is_finite())
+        }
+        Command::FillContours { contours, .. } => contours
+            .iter()
+            .flatten()
+            .all(|p| p.x.is_finite() && p.y.is_finite()),
+        Command::DrawImage { rect: r, .. } => rect(r),
+        Command::DrawText {
+            x, y, font_size, ..
+        } => x.is_finite() && y.is_finite() && font_size.is_finite(),
+        Command::PushLayer { clip, alpha } => alpha.is_finite() && clip.as_ref().is_none_or(rect),
+        Command::PushTransform { matrix } => matrix.iter().all(|v| v.is_finite()),
+        Command::PopLayer | Command::PopTransform => true,
+        Command::FillRing {
+            outer,
+            outer_radius,
+            inner,
+            inner_radius,
+            ..
+        } => rect(outer) && rect(inner) && radius(outer_radius) && radius(inner_radius),
+        Command::BoxShadow {
+            rect: r,
+            radius: q,
+            blur,
+            element,
+            element_radius,
+            ..
+        } => rect(r) && radius(q) && blur.is_finite() && rect(element) && radius(element_radius),
     }
 }
 
@@ -552,6 +627,14 @@ fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
+            // Outside XML 1.0's Char set (controls other than tab, LF and
+            // CR, U+FFFE, U+FFFF): replaced, or no XML reader takes the file.
+            '\u{0}'..='\u{8}'
+            | '\u{B}'
+            | '\u{C}'
+            | '\u{E}'..='\u{1F}'
+            | '\u{FFFE}'
+            | '\u{FFFF}' => out.push('\u{FFFD}'),
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
@@ -879,5 +962,79 @@ mod tests {
         assert_eq!(num(1.5), "1.5");
         assert_eq!(num(-0.001), "0");
         assert_eq!(num(12.34), "12.34");
+    }
+
+    /// XML 1.0's Char production.
+    fn is_xml_char(c: char) -> bool {
+        matches!(c, '\t' | '\n' | '\r' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}' | '\u{10000}'..)
+    }
+
+    #[test]
+    fn characters_xml_forbids_are_replaced() {
+        let all: String = (0u32..0x30)
+            .chain([0xFFFE, 0xFFFF, 0xFFFD])
+            .filter_map(char::from_u32)
+            .collect();
+        let out = svg(
+            vec![Command::DrawText {
+                text: all.clone(),
+                x: 0.0,
+                y: 10.0,
+                font_size: 12.0,
+                color: red(),
+            }],
+            &WriteOptions::default(),
+        );
+        assert!(out.chars().all(is_xml_char), "{out:?}");
+        // Tab, LF and CR stay; the others became U+FFFD.
+        assert!(out.contains("\t\n"));
+        assert_eq!(
+            out.chars().filter(|c| *c == '\u{FFFD}').count(),
+            all.chars().filter(|c| !is_xml_char(*c)).count() + 1
+        );
+        assert_valid(&out);
+    }
+
+    #[test]
+    fn a_command_with_a_non_finite_number_is_skipped() {
+        let out = svg(
+            vec![
+                Command::FillRect {
+                    rect: rect(f32::NAN, 0.0, 5.0, 5.0),
+                    color: red(),
+                    radius: (0.0, 0.0, 0.0, 0.0),
+                },
+                Command::DrawText {
+                    text: "x".into(),
+                    x: f32::INFINITY,
+                    y: 0.0,
+                    font_size: 12.0,
+                    color: red(),
+                },
+                // A skipped push still opens a group, so its pop balances.
+                Command::PushTransform {
+                    matrix: [f32::NAN, 0.0, 0.0, 1.0, 0.0, 0.0],
+                },
+                Command::FillRect {
+                    rect: rect(1.0, 1.0, 5.0, 5.0),
+                    color: red(),
+                    radius: (0.0, 0.0, 0.0, 0.0),
+                },
+                Command::PopTransform,
+                glyph(f32::NEG_INFINITY, 0.0, 4.0),
+            ],
+            &WriteOptions::default(),
+        );
+        assert_eq!(out.matches("<rect").count(), 1, "{out}");
+        assert!(!out.contains("NaN") && !out.contains("inf"), "{out}");
+        assert_eq!(out.matches("<g>").count(), 1);
+        assert_eq!(out.matches("</g>").count(), 1);
+        assert_valid(&out);
+        let bad = to_svg(
+            &list(vec![]),
+            Size::new(f32::NAN, 5.0),
+            &WriteOptions::default(),
+        );
+        assert!(bad.contains(r#"width="0""#), "{bad}");
     }
 }

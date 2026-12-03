@@ -67,3 +67,20 @@ fn text_becomes_shared_glyph_outlines_with_a_font() {
     );
     noonoo::xml::parse(&svg).expect("valid XML");
 }
+
+#[test]
+fn control_characters_in_the_page_do_not_break_the_xml() {
+    let svg = run(&["--paint-svg", "-"], "<body>a&#1;b&#31;c</body>");
+    assert!(
+        svg.chars()
+            .all(|c| !c.is_control() || matches!(c, '\t' | '\n' | '\r')),
+        "{svg:?}"
+    );
+    // A strict reader too, when one is installed.
+    let path = std::env::temp_dir().join(format!("noonoo-ctrl-{}.svg", std::process::id()));
+    std::fs::write(&path, &svg).unwrap();
+    if let Ok(status) = Command::new("xmllint").arg("--noout").arg(&path).status() {
+        assert!(status.success(), "{svg}");
+    }
+    let _ = std::fs::remove_file(path);
+}
