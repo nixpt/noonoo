@@ -1,6 +1,6 @@
 [package]
 name = "noonoo-accesskit"
-version = "0.20.1"
+version = "0.20.2"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/nixpt/noonoo"
@@ -14,11 +14,11 @@ description = "Opt-in: project a Noonoo accessibility tree into AccessKit."
 # only here. The platform adapters (AT-SPI/UiKit/WinRT) sit on top of this.
 [dependencies]
 accesskit = "0.24"
-noonoo-a11y = { path = "../../crates/noonoo-a11y", version = "0.20.1" }
+noonoo-a11y = { path = "../../crates/noonoo-a11y", version = "0.20.2" }
 
 [dev-dependencies]
-noonoo-dom = { path = "../../crates/noonoo-dom", version = "0.20.1" }
-noonoo-geometry = { path = "../../crates/noonoo-geometry", version = "0.20.1" }
-noonoo-html = { path = "../../crates/noonoo-html", version = "0.20.1" }
-noonoo-layout = { path = "../../crates/noonoo-layout", version = "0.20.1" }
-noonoo-style = { path = "../../crates/noonoo-style", version = "0.20.1" }
+noonoo-dom = { path = "../../crates/noonoo-dom", version = "0.20.2" }
+noonoo-geometry = { path = "../../crates/noonoo-geometry", version = "0.20.2" }
+noonoo-html = { path = "../../crates/noonoo-html", version = "0.20.2" }
+noonoo-layout = { path = "../../crates/noonoo-layout", version = "0.20.2" }
+noonoo-style = { path = "../../crates/noonoo-style", version = "0.20.2" }

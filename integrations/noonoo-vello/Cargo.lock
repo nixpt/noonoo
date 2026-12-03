@@ -193,29 +193,29 @@ dependencies = [
 
 [[package]]
 name = "noonoo-css"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "noonoo-parse",
 ]
 
 [[package]]
 name = "noonoo-dom"
-version = "0.20.1"
+version = "0.20.2"
 
 [[package]]
 name = "noonoo-geometry"
-version = "0.20.1"
+version = "0.20.2"
 
 [[package]]
 name = "noonoo-json"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "noonoo-parse",
 ]
 
 [[package]]
 name = "noonoo-layout"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "noonoo-css",
  "noonoo-dom",
@@ -226,7 +226,7 @@ dependencies = [
 
 [[package]]
 name = "noonoo-paint"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "noonoo-css",
  "noonoo-geometry",
@@ -238,11 +238,11 @@ dependencies = [
 
 [[package]]
 name = "noonoo-parse"
-version = "0.20.1"
+version = "0.20.2"
 
 [[package]]
 name = "noonoo-query"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "noonoo-dom",
  "noonoo-parse",
@@ -251,7 +251,7 @@ dependencies = [
 
 [[package]]
 name = "noonoo-selectors"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "noonoo-css",
  "noonoo-parse",
@@ -259,7 +259,7 @@ dependencies = [
 
 [[package]]
 name = "noonoo-style"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "noonoo-css",
  "noonoo-dom",
@@ -270,11 +270,11 @@ dependencies = [
 
 [[package]]
 name = "noonoo-text"
-version = "0.20.1"
+version = "0.20.2"
 
 [[package]]
 name = "noonoo-ttf"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "noonoo-geometry",
  "noonoo-paint",
@@ -284,7 +284,7 @@ dependencies = [
 
 [[package]]
 name = "noonoo-vello"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "gif",
  "image-webp",
@@ -501,11 +501,3 @@ checksum = "29ce2c8a9384ad323cf564b67da86e21d3cfdff87908bc1223ed5c99bc792713"
 dependencies = [
  "zune-core",
 ]
-
-[[patch.unused]]
-name = "noonoo-a11y"
-version = "0.20.1"
-
-[[patch.unused]]
-name = "noonoo-html"
-version = "0.20.1"
