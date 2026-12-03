@@ -5,7 +5,10 @@
 //! more than its length. A budget counts the steps taken inside `:has()`
 //! arguments: each element a relative selector visits (per compound), and each
 //! compound tried against an element by the combinator walks inside them. When
-//! it runs out, `:has()` matches nothing and everything else carries on.
+//! it runs out, the `:has()` is cut: it matches nothing, and a selector whose
+//! evaluation reached it fails as a whole, through `:not()`, `:is()` and any
+//! nesting, so negation never turns a cut into a match. The rest of the
+//! stylesheet or query carries on.
 //!
 //! The budget belongs to the thread and lasts for a scope: a stylesheet pass
 //! ([`with_match_budget`]) or, with no scope open, one top-level match call.
@@ -15,8 +18,11 @@ use std::cell::Cell;
 /// The steps one scope may spend inside `:has()`: a restyle pass, a query, or
 /// a single selector match. A page of ordinary size uses a tiny share; a
 /// pathological selector is cut off after a moment's work rather than
-/// minutes. A scope that runs out doesn't fail, it just stops matching
-/// `:has()`.
+/// minutes. A scope that runs out doesn't fail: selectors that reach a cut
+/// `:has()` stop matching and the rest carries on.
+///
+/// A pass that ran out can therefore style differently from a later
+/// incremental restyle, which starts with a fresh budget.
 pub const DEFAULT_MATCH_STEPS: u64 = 4_000_000;
 
 thread_local! {
@@ -24,6 +30,10 @@ thread_local! {
     static REMAINING: Cell<Option<u64>> = const { Cell::new(None) };
     /// How many `:has()` arguments are being evaluated.
     static IN_HAS: Cell<u32> = const { Cell::new(0) };
+    /// How many complex selectors are being matched, nested ones included.
+    static DEPTH: Cell<u32> = const { Cell::new(0) };
+    /// Whether a `:has()` was cut since the outermost selector began.
+    static CUT: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Run `f` with `steps` for `:has()` matching, then put back whatever budget
@@ -87,4 +97,23 @@ impl Drop for InHas {
     fn drop(&mut self) {
         IN_HAS.with(|h| h.set(h.get() - 1));
     }
+}
+
+/// Note that a `:has()` was cut by the budget.
+pub(crate) fn cut() {
+    CUT.with(|c| c.set(true));
+}
+
+/// Match one complex selector in the open scope (or a default one): if any
+/// `:has()` inside it, however nested, was cut, it doesn't match.
+pub(crate) fn guarded(f: impl FnOnce() -> bool) -> bool {
+    scoped(|| {
+        let outer = DEPTH.with(|d| d.replace(d.get() + 1)) == 0;
+        if outer {
+            CUT.with(|c| c.set(false));
+        }
+        let result = f();
+        DEPTH.with(|d| d.set(d.get() - 1));
+        result && !(outer && CUT.with(|c| c.get()))
+    })
 }

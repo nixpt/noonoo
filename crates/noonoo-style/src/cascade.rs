@@ -761,6 +761,12 @@ impl Cascade {
 
     /// Compute every element's style, plus the `::before`/`::after` boxes
     /// that have `content`.
+    ///
+    /// `:has()` work in a pass is bounded
+    /// ([`DEFAULT_MATCH_STEPS`](noonoo_selectors::DEFAULT_MATCH_STEPS)); a rule
+    /// that reaches a `:has()` the budget cut doesn't match. A pass that ran
+    /// out can differ from a later incremental restyle, which has a fresh
+    /// budget.
     pub fn compute(&self, doc: &Document, interaction: Interaction) -> Styles {
         let nodes = doc.tree().len();
         let mut styles = Styles {

@@ -59,7 +59,7 @@ impl ComplexSelector {
         if self.compounds.is_empty() {
             return false;
         }
-        budget::scoped(|| self.match_at(self.compounds.len() - 1, element, ctx))
+        budget::guarded(|| self.match_at(self.compounds.len() - 1, element, ctx))
     }
 
     /// Whether this selector styles `element`'s `::pseudo`: the last
@@ -76,7 +76,7 @@ impl ComplexSelector {
         if !names_it || rest.iter().any(|c| c.pseudo_element.is_some()) {
             return false;
         }
-        budget::scoped(|| {
+        budget::guarded(|| {
             last.matches_element(element, ctx)
                 && self.match_left(self.compounds.len() - 1, element, ctx)
         })

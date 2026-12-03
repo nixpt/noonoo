@@ -63,9 +63,10 @@ fn a_wide_is_does_not_multiply_the_work() {
 #[test]
 fn not_around_has_is_cut_off_too() {
     let doc = pairs(1500);
-    // `:has()` gives up and says no, so `:not()` of it says yes.
+    // A cut `:has()` doesn't make `:not()` of it a match: the later `a`
+    // elements, past the budget, match nothing.
     let all = count(&doc, "a:not(:has(~ a ~ a ~ a ~ a))", 20_000);
-    assert!(all > 0);
+    assert!(all < 1500, "{all}");
 }
 
 #[test]
@@ -73,7 +74,7 @@ fn a_spent_budget_leaves_the_rest_of_the_selector_matching() {
     let doc = pairs(50);
     assert_eq!(count(&doc, "a:has(~ a)", 0), 0);
     assert_eq!(count(&doc, "a", 0), 50);
-    assert_eq!(count(&doc, "a:not(:has(~ a))", 0), 50);
+    assert_eq!(count(&doc, "a:not(:has(~ a))", 0), 0);
     assert_eq!(count(&doc, "a:has(b), a", 0), 50);
 }
 
@@ -94,4 +95,51 @@ fn queries_stop_at_the_default_budget() {
     let wide = format!(":is({})", vec![chain(16); 30].join(", "));
     let found = query_selector_all(&doc, &wide).unwrap();
     assert!(found.len() < 4000, "{}", found.len());
+}
+
+/// Spend `steps` on a selector that has to run out, then match `selector`
+/// against the `p` in a page, in the same scope.
+fn after_running_out(selector: &str) -> bool {
+    let mut html = String::from("<!doctype html><body>");
+    html.push_str(&"<a><b></b></a>".repeat(300));
+    html.push_str("<p id=p><i></i></p>");
+    let doc = parse(&html);
+    let p = doc.get_elements_by_tag_name("p")[0];
+    let burn = SelectorList::parse("a:has(~ a ~ a ~ a ~ a ~ a ~ a ~ p)").unwrap();
+    let list = SelectorList::parse(selector).unwrap();
+    with_match_budget(2_000, || {
+        for a in doc.get_elements_by_tag_name("a") {
+            burn.matches(&ElementRef::new(&doc, a).unwrap(), MatchContext::default());
+        }
+        list.matches(&ElementRef::new(&doc, p).unwrap(), MatchContext::default())
+    })
+}
+
+#[test]
+fn a_cut_has_never_becomes_a_match_through_not() {
+    // `p` has an `i`, so this is false with room; cut, it must not turn true.
+    assert!(!after_running_out("p:not(:has(i))"));
+    assert!(!after_running_out("p:not(:not(:not(:has(i))))"));
+    assert!(!after_running_out(":not(:has(i))"));
+}
+
+#[test]
+fn a_cut_has_fails_the_whole_selector_through_is_and_where() {
+    assert!(!after_running_out("p:is(:has(i), p)"));
+    assert!(!after_running_out("p:where(:not(:has(i)))"));
+    assert!(!after_running_out("p:is(:not(:is(:where(:has(b)))))"));
+}
+
+#[test]
+fn not_has_still_works_within_the_budget() {
+    let doc = parse("<!doctype html><body><p id=with><i></i></p><p id=without></p>");
+    let ps = doc.get_elements_by_tag_name("p");
+    let list = SelectorList::parse("p:not(:has(i))").unwrap();
+    let hit =
+        |id: NodeId| list.matches(&ElementRef::new(&doc, id).unwrap(), MatchContext::default());
+    assert!(!hit(ps[0]));
+    assert!(hit(ps[1]));
+    assert!(matches(&doc, ps[1], "p:not(:has(i))").unwrap());
+    assert!(!matches(&doc, ps[0], "p:not(:has(i))").unwrap());
+    assert!(matches(&doc, ps[0], "p:is(:has(i), b)").unwrap());
 }

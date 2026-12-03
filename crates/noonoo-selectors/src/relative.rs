@@ -31,6 +31,7 @@ impl RelativeSelector {
     /// selector, not with the ways to pair them.
     pub fn matches_from<E: Element>(&self, anchor: &E) -> bool {
         if !budget::has_left() {
+            budget::cut();
             return false;
         }
         let _in_has = budget::InHas::enter();
@@ -55,6 +56,7 @@ impl RelativeSelector {
         let mut first = true;
         while let Some(level) = levels.last_mut() {
             if !budget::has_left() {
+                budget::cut();
                 return false;
             }
             let Some(element) = level.elements.next() else {

@@ -443,3 +443,36 @@ fn a_pass_with_a_costly_has_rule_is_cut_off_and_finishes() {
             .all(|&a| styles.get(a).unwrap().font_size == 30.0)
     );
 }
+
+const BLUE: Color = Color::rgb(0, 0, 255);
+
+/// Once the pass has run out, a negated `:has()` must not turn the cut into
+/// a match, in a full pass or a restyle.
+#[test]
+fn a_cut_has_never_becomes_a_match_through_not_in_a_pass() {
+    let html = format!(
+        "<!doctype html><body>{}<p id=with><i></i></p>",
+        "<a><b></b></a>".repeat(4000)
+    );
+    let mut doc = noonoo_html::parse(&html);
+    doc.take_changes();
+    let sheet =
+        Stylesheet::parse("a:has(~ a) { color: red } p:not(:has(i)) { color: blue }").unwrap();
+    let cascade = Cascade::new(&[sheet], Viewport::DEFAULT);
+    let mut styles = cascade.compute(&doc, Interaction::default());
+    let p = id(&doc, "with");
+    assert_ne!(styles.get(p).unwrap().color, BLUE);
+    doc.mutate().set_attribute(p, "class", "x").unwrap();
+    restyle(&mut doc, &cascade, &mut styles);
+    assert_ne!(styles.get(p).unwrap().color, BLUE);
+}
+
+#[test]
+fn negated_has_still_styles_within_the_budget() {
+    let doc = noonoo_html::parse("<!doctype html><body><p id=with><i></i></p><p id=without></p>");
+    let sheet = Stylesheet::parse("p:not(:has(i)) { color: blue }").unwrap();
+    let cascade = Cascade::new(&[sheet], Viewport::DEFAULT);
+    let styles = cascade.compute(&doc, Interaction::default());
+    assert_ne!(styles.get(id(&doc, "with")).unwrap().color, BLUE);
+    assert_eq!(styles.get(id(&doc, "without")).unwrap().color, BLUE);
+}
