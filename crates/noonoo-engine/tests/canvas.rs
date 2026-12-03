@@ -79,3 +79,46 @@ fn the_host_can_ask_for_the_dark_scheme() {
     engine.set_prefers_dark(true);
     assert_eq!(fills(&engine)[0], (0.0, 0.0, 1024.0, 768.0, [0x22; 3]));
 }
+
+/// CSS Backgrounds 3, section 2.11.2: the body's background propagates only
+/// when the root has neither a colour nor an image.
+#[test]
+fn a_root_background_image_stops_the_body_colour_propagating() {
+    let engine = Engine::from_html(
+        "<!DOCTYPE html><style>html { background-image: linear-gradient(#fff, #000) } \
+         body { background: #222222; margin: 8px }</style><p>x</p>",
+    );
+    let fills = fills(&engine);
+    assert!(
+        fills
+            .iter()
+            .all(|f| !(f.4 == [0x22, 0x22, 0x22] && f.2 == 1024.0 && f.3 == 768.0)),
+        "the body colour must not fill the canvas: {fills:?}"
+    );
+    // The body still paints its own box.
+    assert!(
+        fills
+            .iter()
+            .any(|f| f.4 == [0x22, 0x22, 0x22] && f.0 == 8.0)
+    );
+}
+
+#[test]
+fn a_root_image_with_no_colour_gives_the_canvas_no_colour() {
+    let engine = Engine::from_html(
+        "<!DOCTYPE html><style>html { background-image: linear-gradient(#fff, #000) } \
+         body { background: #222222 }</style><p>x</p>",
+    );
+    let styles = engine.compute_styles_for(VIEWPORT);
+    assert!(engine.canvas(&styles).is_none());
+}
+
+#[test]
+fn a_body_image_with_a_root_colour_still_uses_the_root_colour() {
+    let engine = Engine::from_html(
+        "<!DOCTYPE html><style>html { background: #111111 } \
+         body { background-image: linear-gradient(#fff, #000) }</style><p>x</p>",
+    );
+    let styles = engine.compute_styles_for(VIEWPORT);
+    assert_eq!(engine.canvas(&styles).unwrap().color.r, 0x11);
+}

@@ -221,8 +221,9 @@ impl Engine {
     }
 
     /// The canvas background for `styles`: the root element's background
-    /// colour or, when that is transparent, the body's (CSS Backgrounds 3,
-    /// section 2.11.2). `None` when neither paints.
+    /// colour or, when the root has neither a colour nor a background image,
+    /// the body's (CSS Backgrounds 3, section 2.11.2). `None` when neither
+    /// paints.
     pub fn canvas(&self, styles: &noonoo_style::Styles) -> Option<noonoo_paint::Canvas> {
         let root = *self.dom.get_elements_by_tag_name("html").first()?;
         let painted = |node: NodeId| {
@@ -232,7 +233,13 @@ impl Engine {
                 source: node,
             })
         };
+        // The body's background propagates only when the root has neither a
+        // colour nor an image; a root image paints as the root's own.
+        let root_image = styles.get(root)?.background_image.is_some();
         painted(root).or_else(|| {
+            if root_image {
+                return None;
+            }
             let body = self
                 .dom
                 .tree()
