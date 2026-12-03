@@ -24,8 +24,10 @@ on:
         type: boolean
         default: false
 
+# One group per trigger, so a check-only run never displaces a pending
+# tag publish (GitHub cancels a pending run when a newer one queues).
 concurrency:
-  group: publish
+  group: publish-${{ github.event_name }}
   cancel-in-progress: false
 
 env:
