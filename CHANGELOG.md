@@ -63,4 +63,4 @@ Publishing is now automated: pushing a version tag publishes all crates through 
 
 - noonoo-ttf bounds the memory and work its parsing takes for every table it
   reads (#59, #65). Released on `release/0.20` from 0.20.1 with only this
-  change; the integrations stay at 0.20.1, which accept it.
+  change; the integrations were not republished; the 0.20.1 releases accept it.
