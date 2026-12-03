@@ -25,6 +25,7 @@ use noonoo_dom::{Change, Changes, Document, NodeData, NodeId};
 use noonoo_style::{Cascade, Interaction, Styles, Viewport};
 
 mod resources;
+mod sheets;
 
 /// A page: a DOM document, its stylesheets, and (later) its resolved layout.
 pub struct Engine {
@@ -87,8 +88,34 @@ impl Engine {
 
     /// Re-scan the document's `<style>` elements for stylesheets.
     pub fn refresh_stylesheets(&mut self) {
-        (self.style_elements, self.stylesheets) = collect_stylesheets(&self.dom);
+        (self.style_elements, self.stylesheets) = self.collect_stylesheets();
         self.cascade = None;
+    }
+
+    /// The `<style>` elements and loaded `<link>` sheets, in document order
+    /// (so cascade order is document order however the loads arrived), with
+    /// the element ids they came from.
+    fn collect_stylesheets(&self) -> (Vec<NodeId>, Vec<Stylesheet>) {
+        let elements = style_elements(&self.dom);
+        let mut sheets = Vec::new();
+        for &id in &elements {
+            if is_style(&self.dom, id) {
+                let text = self.dom.text_content(id);
+                if text.trim().is_empty() {
+                    continue;
+                }
+                let text = match &self.resources.base_url {
+                    Some(base) => sheets::absolutize_urls(&text, base),
+                    None => text,
+                };
+                if let Ok(sheet) = Stylesheet::parse(&text) {
+                    sheets.push(sheet);
+                }
+            } else {
+                sheets.extend(self.resources.sheets.for_link(id));
+            }
+        }
+        (elements, sheets)
     }
 
     /// Bring `styles` up to date with the document, its stylesheets,
@@ -280,24 +307,14 @@ impl Engine {
 /// A `<style>` whose text is empty or fails to parse is skipped; a page with a
 /// broken stylesheet still yields its DOM.
 /// The document's `<style>` elements, and the stylesheets parsed from them.
-fn collect_stylesheets(dom: &Document) -> (Vec<NodeId>, Vec<Stylesheet>) {
-    let elements = style_elements(dom);
-    let sheets = elements
-        .iter()
-        .filter_map(|&id| {
-            let text = dom.text_content(id);
-            if text.trim().is_empty() {
-                None
-            } else {
-                Stylesheet::parse(&text).ok()
-            }
-        })
-        .collect();
-    (elements, sheets)
-}
-
+/// The `<style>` and `<link>` elements, in document order.
 fn style_elements(dom: &Document) -> Vec<NodeId> {
-    dom.get_elements_by_tag_name("style")
+    dom.elements()
+        .into_iter()
+        .filter(|&id| {
+            matches!(dom.node(id), Some(NodeData::Element(e)) if e.name == "style" || e.name == "link")
+        })
+        .collect()
 }
 
 fn is_style(dom: &Document, id: NodeId) -> bool {
