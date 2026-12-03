@@ -225,12 +225,36 @@ pub fn compose(
             f64::from(rect.x + rect.width),
             f64::from(rect.y + rect.height),
         );
-        let offset = Affine::translate((f64::from(rect.x), f64::from(rect.y)));
+        let scroll = layer.scroll();
+        let offset =
+            Affine::translate((f64::from(rect.x - scroll.x), f64::from(rect.y - scroll.y)));
         scene.push_layer(Fill::NonZero, BlendMode::default(), 1.0, to_physical, &clip);
         scene.append(
             &noonoo_vello::scene(layer.commands()),
             Some(to_physical * offset),
         );
+        let max_scroll = layer.max_scroll_y();
+        if max_scroll > 1.0 && rect.height > 24.0 && rect.width > 24.0 {
+            let content_h = rect.height + max_scroll;
+            let track_h = (rect.height - 8.0).max(16.0);
+            let thumb_h = (track_h * (rect.height / content_h)).clamp(24.0, track_h);
+            let ratio = (scroll.y / max_scroll).clamp(0.0, 1.0);
+            let thumb_y = rect.y + 4.0 + ratio * (track_h - thumb_h);
+            let thumb = vello::kurbo::RoundedRect::new(
+                f64::from(rect.x + rect.width - 8.0),
+                f64::from(thumb_y),
+                f64::from(rect.x + rect.width - 2.0),
+                f64::from(thumb_y + thumb_h),
+                3.0,
+            );
+            scene.fill(
+                Fill::NonZero,
+                to_physical,
+                vello::peniko::Color::from_rgba8(148, 163, 184, 150),
+                None,
+                &thumb,
+            );
+        }
         scene.pop_layer();
     }
 

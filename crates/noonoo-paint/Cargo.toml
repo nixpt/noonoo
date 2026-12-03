@@ -15,6 +15,7 @@ std = []
 
 [dependencies]
 noonoo-css.workspace = true
+noonoo-dom.workspace = true
 noonoo-geometry.workspace = true
 noonoo-json.workspace = true
 noonoo-layout.workspace = true

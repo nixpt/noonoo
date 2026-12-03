@@ -25,6 +25,7 @@ use noonoo_dom::{Change, Changes, Document, NodeData, NodeId};
 use noonoo_style::{Cascade, Interaction, Styles, Viewport};
 
 mod resources;
+mod sheets;
 
 /// A page: a DOM document, its stylesheets, and (later) its resolved layout.
 pub struct Engine {
@@ -34,6 +35,9 @@ pub struct Engine {
     style_elements: Vec<NodeId>,
     /// The stylesheets prepared for [`Engine::restyle`], once it has run.
     cascade: Option<Cascade>,
+    /// Whether the host prefers a dark colour scheme (see
+    /// [`Engine::set_prefers_dark`]).
+    prefers_dark: bool,
     /// Subresources: the loader, what was asked of it, and what arrived.
     resources: resources::Resources,
 }
@@ -52,6 +56,7 @@ impl Engine {
             stylesheets: Vec::new(),
             style_elements: Vec::new(),
             cascade: None,
+            prefers_dark: false,
             resources: resources::Resources::default(),
         }
     }
@@ -83,8 +88,34 @@ impl Engine {
 
     /// Re-scan the document's `<style>` elements for stylesheets.
     pub fn refresh_stylesheets(&mut self) {
-        (self.style_elements, self.stylesheets) = collect_stylesheets(&self.dom);
+        (self.style_elements, self.stylesheets) = self.collect_stylesheets();
         self.cascade = None;
+    }
+
+    /// The `<style>` elements and loaded `<link>` sheets, in document order
+    /// (so cascade order is document order however the loads arrived), with
+    /// the element ids they came from.
+    fn collect_stylesheets(&self) -> (Vec<NodeId>, Vec<Stylesheet>) {
+        let elements = style_elements(&self.dom);
+        let mut sheets = Vec::new();
+        for &id in &elements {
+            if is_style(&self.dom, id) {
+                let text = self.dom.text_content(id);
+                if text.trim().is_empty() {
+                    continue;
+                }
+                let text = match &self.resources.base_url {
+                    Some(base) => sheets::absolutize_urls(&text, base),
+                    None => text,
+                };
+                if let Ok(sheet) = Stylesheet::parse(&text) {
+                    sheets.push(sheet);
+                }
+            } else {
+                sheets.extend(self.resources.sheets.for_link(id));
+            }
+        }
+        (elements, sheets)
     }
 
     /// Bring `styles` up to date with the document, its stylesheets,
@@ -117,7 +148,8 @@ impl Engine {
                 cascade.restyle(styles, &self.dom, interaction, &changes)
             }
             _ => {
-                let cascade = Cascade::new(&self.stylesheets, viewport);
+                let cascade =
+                    Cascade::with_preferences(&self.stylesheets, viewport, self.prefers_dark);
                 *styles = cascade.compute(&self.dom, interaction);
                 self.cascade = Some(cascade);
                 self.dom.elements().len()
@@ -186,15 +218,15 @@ impl Engine {
         viewport: noonoo_geometry::Size,
         interaction: noonoo_style::Interaction,
     ) -> noonoo_style::Styles {
-        noonoo_style::compute_interactive(
-            &self.dom,
+        Cascade::with_preferences(
             &self.stylesheets,
-            noonoo_style::Viewport {
+            Viewport {
                 width: viewport.width,
                 height: viewport.height,
             },
-            interaction,
+            self.prefers_dark,
         )
+        .compute(&self.dom, interaction)
     }
 
     /// Lay the document out for a viewport, using the given text shaper.
@@ -205,6 +237,49 @@ impl Engine {
     ) -> noonoo_layout::LayoutTree {
         let styles = self.compute_styles_for(viewport);
         noonoo_layout::layout_with_images(&self.dom, &styles, viewport, shaper, self.images())
+    }
+
+    /// Whether the host prefers a dark colour scheme (default: light). It
+    /// decides `light-dark()` for an element whose `color-scheme` lists both
+    /// `light` and `dark` (a page that sets no `color-scheme` stays light),
+    /// and `@media (prefers-color-scheme)`. Takes effect at the next
+    /// restyle.
+    pub fn set_prefers_dark(&mut self, prefers_dark: bool) {
+        self.prefers_dark = prefers_dark;
+        self.cascade = None;
+    }
+
+    /// The canvas background for `styles`: the root element's background
+    /// colour or, when the root has neither a colour nor a background image,
+    /// the body's (CSS Backgrounds 3, section 2.11.2). `None` when neither
+    /// paints.
+    pub fn canvas(&self, styles: &noonoo_style::Styles) -> Option<noonoo_paint::Canvas> {
+        let root = *self.dom.get_elements_by_tag_name("html").first()?;
+        let painted = |node: NodeId| {
+            let color = styles.get(node)?.background_color;
+            (color.a > 0).then_some(noonoo_paint::Canvas {
+                color,
+                source: node,
+            })
+        };
+        // The body's background propagates only when the root has neither a
+        // colour nor an image; a root image paints as the root's own.
+        let root_style = styles.get(root)?;
+        let root_image =
+            root_style.background_image.is_some() || root_style.background_url.is_some();
+        painted(root).or_else(|| {
+            if root_image {
+                return None;
+            }
+            let body = self
+                .dom
+                .tree()
+                .children(root)
+                .iter()
+                .copied()
+                .find(|&child| self.dom.element(child).is_some_and(|e| e.name == "body"))?;
+            painted(body)
+        })
     }
 
     /// Lay out and paint the document, returning the render command stream.
@@ -229,7 +304,7 @@ impl Engine {
         let styles = self.compute_styles_for(viewport);
         let layout =
             noonoo_layout::layout_with_images(&self.dom, &styles, viewport, shaper, self.images());
-        noonoo_paint::paint_with(&styles, &layout, glyphs)
+        noonoo_paint::paint_canvas(&styles, &layout, glyphs, self.canvas(&styles))
     }
 
     /// Consume the engine and return its document.
@@ -243,24 +318,14 @@ impl Engine {
 /// A `<style>` whose text is empty or fails to parse is skipped; a page with a
 /// broken stylesheet still yields its DOM.
 /// The document's `<style>` elements, and the stylesheets parsed from them.
-fn collect_stylesheets(dom: &Document) -> (Vec<NodeId>, Vec<Stylesheet>) {
-    let elements = style_elements(dom);
-    let sheets = elements
-        .iter()
-        .filter_map(|&id| {
-            let text = dom.text_content(id);
-            if text.trim().is_empty() {
-                None
-            } else {
-                Stylesheet::parse(&text).ok()
-            }
-        })
-        .collect();
-    (elements, sheets)
-}
-
+/// The `<style>` and `<link>` elements, in document order.
 fn style_elements(dom: &Document) -> Vec<NodeId> {
-    dom.get_elements_by_tag_name("style")
+    dom.elements()
+        .into_iter()
+        .filter(|&id| {
+            matches!(dom.node(id), Some(NodeData::Element(e)) if e.name == "style" || e.name == "link")
+        })
+        .collect()
 }
 
 fn is_style(dom: &Document, id: NodeId) -> bool {

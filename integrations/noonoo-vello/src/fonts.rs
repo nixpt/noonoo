@@ -518,4 +518,30 @@ mod scene_tests {
         // One fill per glyph: no placeholder strokes.
         assert_eq!(scene.encoding().draw_tags.len(), 2);
     }
+
+    /// `monospace` must select the mono face the plan registered under that
+    /// literal name, not fall to the universal sans. Skipped where DejaVu
+    /// Sans Mono is not installed.
+    #[test]
+    fn monospace_selects_the_monospace_face() {
+        let dir = std::path::Path::new("/usr/share/fonts/TTF");
+        let files: Vec<std::path::PathBuf> = ["DejaVuSansMono.ttf", "DejaVuSans.ttf"]
+            .iter()
+            .map(|name| dir.join(name))
+            .filter(|path| path.exists())
+            .collect();
+        if files.len() < 2 {
+            return;
+        }
+        let Some(set) = super::load(&super::plan(&files)) else {
+            return;
+        };
+        let pick = |name: &str| {
+            set.select_best(&[name.to_owned()], 400, false)
+                .map(|font| font as *const noonoo_ttf::Font)
+        };
+        assert!(pick("DejaVu Sans Mono").is_some());
+        assert_eq!(pick("monospace"), pick("DejaVu Sans Mono"));
+        assert_ne!(pick("monospace"), pick("sans-serif"));
+    }
 }

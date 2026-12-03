@@ -175,6 +175,8 @@ pub enum Property {
     Visibility,
     /// `cursor`.
     Cursor,
+    /// `color-scheme`.
+    ColorScheme,
     /// A custom property (`--foo`).
     Custom(String),
     /// A property Noonoo parses but does not model.
@@ -271,6 +273,7 @@ impl Property {
             "z-index" => Self::ZIndex,
             "visibility" => Self::Visibility,
             "cursor" => Self::Cursor,
+            "color-scheme" => Self::ColorScheme,
             _ => Self::Unknown(name),
         }
     }
@@ -368,6 +371,7 @@ impl Property {
             Self::ZIndex => "z-index",
             Self::Visibility => "visibility",
             Self::Cursor => "cursor",
+            Self::ColorScheme => "color-scheme",
             Self::Custom(_) | Self::Unknown(_) => unreachable!("handled by name()"),
         }
     }
@@ -801,7 +805,7 @@ fn classify_border(values: Vec<Value>) -> (Option<Value>, Option<Value>, Option<
             } else {
                 style = Some(value);
             }
-        } else if value.as_color().is_some() {
+        } else if value.as_color().is_some() || value.is_light_dark() {
             color = Some(value);
         }
     }
@@ -885,13 +889,12 @@ fn expand_border_side(values: Vec<Value>, important: bool, index: usize) -> Vec<
 /// `background: …` → `background-color` and `background-image`.
 ///
 /// The shorthand resets both longhands: the colour it names (or `transparent`),
-/// and the gradient it names (or `none`). Other image kinds (`url()`) are not
-/// modelled and leave `background-image: none`.
+/// and the gradient or `url()` image it names (or `none`).
 fn expand_background(values: Vec<Value>, important: bool) -> Vec<Declaration> {
     let color = values
         .iter()
         .find_map(|value| {
-            if value.as_color().is_some() {
+            if value.as_color().is_some() || value.is_light_dark() {
                 Some(value.clone())
             } else {
                 value
@@ -903,6 +906,7 @@ fn expand_background(values: Vec<Value>, important: bool) -> Vec<Declaration> {
     let image = values
         .iter()
         .find(|value| value.is_gradient())
+        .or_else(|| values.iter().find(|value| matches!(value, Value::Url(_))))
         .cloned()
         .unwrap_or_else(|| Value::Keyword("none".into()));
     vec![
@@ -1237,8 +1241,8 @@ mod tests {
             decls[0].values,
             vec![Value::Color(Color::rgb(0xee, 0xee, 0xee))]
         );
-        // `url()` images are not modelled, so the image longhand resets.
-        assert_eq!(decls[1].values, vec![Value::Keyword("none".into())]);
+        // A `url()` image is kept (it is not `none`), though not painted.
+        assert_eq!(decls[1].values, vec![Value::Url("bg.png".into())]);
 
         // A shorthand that names no colour resets to transparent.
         let none = parse_declaration("background", "none", false).unwrap();

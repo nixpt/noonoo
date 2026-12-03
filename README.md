@@ -98,7 +98,7 @@ only when you want all of it.
 
 ## Status
 
-**Working engine, pre-alpha API (0.20.0, unpublished).** The whole pipeline
+**Working engine, pre-alpha API (0.21.0; published on crates.io).** The whole pipeline
 runs on owned code and renders real pages; the API is pre-1.0 and still
 moving. The GPU and window backends are opt-in integrations outside the
 workspace ([`docs/BACKEND.md`](docs/BACKEND.md)).
