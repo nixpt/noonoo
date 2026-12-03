@@ -1393,6 +1393,7 @@ dependencies = [
  "noonoo-net",
  "noonoo-paint",
  "noonoo-style",
+ "noonoo-ttf",
 ]
 
 [[package]]
