@@ -8,14 +8,26 @@ name: Publish
 #
 # Release steps: bump the version on a branch, merge it, then push an
 # annotated tag `vX.Y.Z` on the merge commit (main or release/X.Y).
+#
+# Check the trusted-publishing setup without publishing anything:
+#   gh workflow run publish.yml -R nixpt/noonoo -f verify_auth=true
+# Only a tag push publishes; a manual run does nothing else.
 
 on:
   push:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      verify_auth:
+        description: "Only check that crates.io issues a trusted-publishing token; publishes nothing"
+        type: boolean
+        default: false
 
+# One group per trigger, so a check-only run never displaces a pending
+# tag publish (GitHub cancels a pending run when a newer one queues).
 concurrency:
-  group: publish
+  group: publish-${{ github.event_name }}
   cancel-in-progress: false
 
 env:
@@ -25,8 +37,36 @@ env:
   INTEGRATIONS: noonoo-vello noonoo-accesskit noonoo-winit
 
 jobs:
+  verify-auth:
+    name: check trusted publishing (publishes nothing)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write
+    steps:
+      - name: Refuse a manual run without verify_auth
+        if: inputs.verify_auth != true
+        run: |
+          echo "::error::A manual run only checks trusted publishing: run it with -f verify_auth=true. Publishing happens only on a pushed vX.Y.Z tag."
+          exit 1
+
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
+
+      - name: Report
+        env:
+          TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::crates.io issued no token; check the trusted-publisher entries (owner nixpt, repository noonoo, workflow publish.yml, environment release)"
+            exit 1
+          fi
+          echo "trusted publishing OK: crates.io issued a token for this repository, workflow and environment. Nothing was published; the token is revoked when the job ends."
+
   publish:
     name: publish to crates.io
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     environment: release
     permissions:
