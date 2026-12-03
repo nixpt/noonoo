@@ -257,3 +257,76 @@ fn a_modest_composite_still_resolves() {
     let font = Font::parse(&font_with_glyphs(&glyphs)).unwrap();
     assert_eq!(font.outline(1).unwrap().contours.len(), 3);
 }
+
+fn font_with_extra(tables: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
+    let mut all = vec![
+        (*b"head", head()),
+        (*b"hhea", hhea()),
+        (*b"hmtx", hmtx()),
+        (*b"maxp", maxp(3)),
+    ];
+    all.extend(tables);
+    all.sort_by_key(|t| t.0);
+    build(&all)
+}
+
+#[test]
+fn kern_pairs_are_read_only_within_the_declared_subtable() {
+    // One declared pair (3, 4); the subtable claims many more, and the
+    // bytes after it (the next table's) look like a matching pair.
+    let mut kern = Vec::new();
+    u16b(&mut kern, 0); // version
+    u16b(&mut kern, 1); // nTables
+    u16b(&mut kern, 0); // subtable version
+    u16b(&mut kern, 20); // length: header (14) + one pair
+    u16b(&mut kern, 1); // coverage: format 0, horizontal
+    u16b(&mut kern, 5000); // nPairs, far past the length
+    kern.extend_from_slice(&[0u8; 6]);
+    for (l, r, v) in [(3u16, 4u16, 50i16), (1, 2, -100), (1, 2, -100)] {
+        u16b(&mut kern, l);
+        u16b(&mut kern, r);
+        kern.extend_from_slice(&v.to_be_bytes());
+    }
+    let font = Font::parse(&font_with_extra(vec![(*b"kern", kern)])).unwrap();
+    assert_eq!(font.kern(3, 4), 50);
+    assert_eq!(font.kern(1, 2), 0, "pairs past the subtable are not read");
+}
+
+#[test]
+fn a_huge_strike_count_does_not_drive_a_loop() {
+    let mut cblc = Vec::new();
+    u32b(&mut cblc, 0x0003_0000);
+    u32b(&mut cblc, u32::MAX); // numSizes, far past the table
+    let font = Font::parse(&font_with_extra(vec![
+        (*b"CBLC", cblc),
+        (*b"CBDT", vec![0, 3, 0, 0]),
+    ]))
+    .unwrap();
+    let start = Instant::now();
+    assert!(font.color_bitmap(1).is_none());
+    assert!(start.elapsed() < Duration::from_millis(250));
+}
+
+#[test]
+fn a_huge_bitmap_subtable_count_does_not_drive_a_loop() {
+    // One strike record whose index array claims a vast subtable count.
+    let mut cblc = Vec::new();
+    u32b(&mut cblc, 0x0003_0000);
+    u32b(&mut cblc, 1);
+    let mut record = vec![0u8; 48];
+    record[0..4].copy_from_slice(&56u32.to_be_bytes()); // array offset: after the record
+    record[8..12].copy_from_slice(&u32::MAX.to_be_bytes());
+    record[45] = 16;
+    cblc.extend_from_slice(&record);
+    u16b(&mut cblc, 5); // first glyph of the one real entry
+    u16b(&mut cblc, 6);
+    u32b(&mut cblc, 0);
+    let font = Font::parse(&font_with_extra(vec![
+        (*b"CBLC", cblc),
+        (*b"CBDT", vec![0, 3, 0, 0]),
+    ]))
+    .unwrap();
+    let start = Instant::now();
+    assert!(font.color_bitmap(1).is_none());
+    assert!(start.elapsed() < Duration::from_millis(250));
+}

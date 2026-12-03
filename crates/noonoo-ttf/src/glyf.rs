@@ -81,6 +81,12 @@ impl Outline {
 impl Font {
     /// A glyph's outline, in font units (y up), or `None` if the font has no
     /// `glyf` outlines (e.g. a CFF font) or the glyph index is out of range.
+    ///
+    /// Composite glyphs are bounded: they nest at most 8 deep, and one call
+    /// visits at most 256 components and builds at most 100,000 points in
+    /// total. A component that includes a glyph already being expanded
+    /// (a cycle), nests too deep, or fails to parse is dropped; a glyph that
+    /// exceeds the budget has no outline (`None`).
     pub fn outline(&self, glyph: u16) -> Option<Outline> {
         let mut walk = Walk::default();
         let contours = self.glyph_contours(glyph, 0, &mut walk)?;
