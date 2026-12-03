@@ -86,7 +86,7 @@ only when you want all of it.
 | [`noonoo-toml`](crates/noonoo-toml) | TOML (subset) → value model (JSON) |
 | [`noonoo-xml`](crates/noonoo-xml) | XML → DOM (strict nesting, entities, CDATA) |
 | [`noonoo-ttf`](crates/noonoo-ttf) | TrueType/OpenType → metrics, `cmap`, outlines, kerning; `FontSet` face selection behind the `Shaper`/`Glyphs` seams |
-| [`noonoo-svg`](crates/noonoo-svg) | SVG subset → paint commands |
+| [`noonoo-svg`](crates/noonoo-svg) | SVG subset → paint commands; paint commands → SVG (`to_svg`) |
 | [`noonoo-hx`](crates/noonoo-hx) | htmx-like declarative attributes → fetch + DOM swap |
 | [`noonoo-caps`](crates/noonoo-caps) | Capability gating: scopes, the policy seam, a gated DOM |
 | [`noonoo-net`](crates/noonoo-net) | Loading: `file:` + `data:` owned; `http` behind a feature |
@@ -150,6 +150,7 @@ noonoo --tree page.html     # parse HTML (own tokenizer), print the DOM as JSON
 noonoo --tree -             # …or read from stdin
 noonoo --a11y page.html     # parse → style → layout, print the accessibility tree
 noonoo --paint page.html    # parse → style → layout → paint, print commands as JSON
+noonoo --paint-svg page.html --font F.ttf > out.svg   # the same page as an SVG picture (glyph outlines, no font needed)
 noonoo --paint page.html --font DejaVuSans.ttf   # …drawing text as glyph outlines
 noonoo --md notes.md        # Markdown → HTML
 noonoo --md-paint notes.md  # Markdown viewer: layout + paint commands

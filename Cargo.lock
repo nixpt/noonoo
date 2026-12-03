@@ -26,6 +26,7 @@ dependencies = [
  "noonoo-net",
  "noonoo-paint",
  "noonoo-parse",
+ "noonoo-query",
  "noonoo-selectors",
  "noonoo-shell",
  "noonoo-style",

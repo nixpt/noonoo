@@ -3,7 +3,7 @@
 use std::io::Read;
 use std::process::ExitCode;
 
-use noonoo::cli::{Command, parse};
+use noonoo::cli::{Command, SvgFlags, parse};
 
 const USAGE: &str = "\
 noonoo — a modular HTML/CSS rendering engine
@@ -18,6 +18,10 @@ COMMANDS:
     --a11y <file|->     Parse, lay out, and print the accessibility tree as JSON
     --paint <file|->    Parse HTML, lay out, and print paint commands as JSON
                         (add `--font <file>` to draw text as glyph outlines)
+    --paint-svg <file|-> Like --paint, but print an SVG picture (use `--font <file>`)
+                        flags: --rows (id each line of text), --blink (blink
+                        elements with class `blink`), --radius <px> (round
+                        the corners), --dark (prefers-color-scheme: dark)
     --md <file|->       Convert Markdown to HTML
     --md-paint <file|-> View Markdown: convert, lay out, and print paint commands
     --csv <file|->      Convert CSV/TSV to an HTML table
@@ -49,6 +53,9 @@ fn main() -> ExitCode {
         Ok(Command::A11y { path }) => run_a11y(&path),
         Ok(Command::Caison { path }) => run_caison(&path),
         Ok(Command::Paint { path, font }) => run_paint(&path, font.as_deref()),
+        Ok(Command::PaintSvg { path, font, flags }) => {
+            run_paint_svg(&path, font.as_deref(), &flags)
+        }
         Ok(Command::Markdown { path }) => run_markdown(&path),
         Ok(Command::MarkdownPaint { path }) => run_markdown_paint(&path),
         Ok(Command::Csv { path }) => run_csv(&path),
@@ -137,15 +144,32 @@ fn run_caison(path: &str) -> ExitCode {
     }
 }
 
-fn run_paint(path: &str, font_path: Option<&str>) -> ExitCode {
+/// A laid-out and painted page.
+struct Painted {
+    list: noonoo::paint::CommandList,
+    /// The page's height: where its last box ends.
+    height: f32,
+    /// The painted rectangles of the elements `blink` selected.
+    blink: Vec<noonoo::geometry::Rect>,
+}
+
+/// Lay out and paint a page; `blink` is a selector for the elements whose
+/// boxes to report, `dark` the colour scheme the page sees.
+fn paint_page(
+    path: &str,
+    font_path: Option<&str>,
+    dark: bool,
+    blink: Option<&str>,
+) -> Result<Painted, ExitCode> {
     let html = match read_source(path) {
         Ok(html) => html,
         Err(error) => {
             eprintln!("noonoo: {error}");
-            return ExitCode::from(1);
+            return Err(ExitCode::from(1));
         }
     };
     let mut engine = noonoo::engine::Engine::from_html(&html);
+    engine.set_prefers_dark(dark);
     let viewport = noonoo::geometry::Size::new(800.0, 600.0);
     // Images load from beside the page (from the current directory for
     // stdin), all at once: the file loader answers before returning.
@@ -170,7 +194,7 @@ fn run_paint(path: &str, font_path: Option<&str>) -> ExitCode {
             }
             Err(error) => {
                 eprintln!("noonoo: {font_path}: {error}");
-                return ExitCode::from(1);
+                return Err(ExitCode::from(1));
             }
         }
     }
@@ -202,8 +226,12 @@ fn run_paint(path: &str, font_path: Option<&str>) -> ExitCode {
         }
     }
 
-    let list = if data.is_empty() {
-        engine.paint(viewport, &noonoo::layout::MetricShaper)
+    let (list, layout) = if data.is_empty() {
+        let shaper = noonoo::layout::MetricShaper;
+        (
+            engine.paint(viewport, &shaper),
+            engine.layout(viewport, &shaper),
+        )
     } else {
         let fonts: Result<Vec<_>, _> = data
             .iter()
@@ -219,17 +247,72 @@ fn run_paint(path: &str, font_path: Option<&str>) -> ExitCode {
                 // each run's advances and glyph shapes come from the same face.
                 let shaper = noonoo::ttf::FontSetShaper::new(&set);
                 let glyphs = noonoo::ttf::OutlineGlyphs::new(&set);
-                engine.paint_with(viewport, &shaper, &glyphs)
+                (
+                    engine.paint_with(viewport, &shaper, &glyphs),
+                    engine.layout(viewport, &shaper),
+                )
             }
             Err(error) => {
                 eprintln!("noonoo: font: {error}");
-                return ExitCode::from(1);
+                return Err(ExitCode::from(1));
             }
         }
     };
 
-    println!("{}", list.to_json().to_string_pretty());
-    ExitCode::SUCCESS
+    // Where the content ends: `html` and `body` fill the viewport whatever
+    // they hold, so measure the boxes inside them.
+    let outer: Vec<_> = ["html", "body"]
+        .iter()
+        .flat_map(|name| engine.dom().get_elements_by_tag_name(name))
+        .collect();
+    let height = layout
+        .boxes()
+        .iter()
+        .filter(|b| !b.node.is_some_and(|node| outer.contains(&node)))
+        .map(|b| b.rect.y + b.rect.height + b.margin.bottom)
+        .fold(0.0, f32::max);
+    let mut rects = Vec::new();
+    if let Some(selector) = blink
+        && let Ok(nodes) = noonoo_query::query_selector_all(engine.dom(), selector)
+    {
+        for node in nodes {
+            if let Some(found) = layout.get(node) {
+                rects.push(found.rect);
+            }
+        }
+    }
+    Ok(Painted {
+        list,
+        height,
+        blink: rects,
+    })
+}
+
+fn run_paint(path: &str, font_path: Option<&str>) -> ExitCode {
+    match paint_page(path, font_path, false, None) {
+        Ok(painted) => {
+            println!("{}", painted.list.to_json().to_string_pretty());
+            ExitCode::SUCCESS
+        }
+        Err(code) => code,
+    }
+}
+
+/// `--paint-svg`: the page as an SVG picture, text as glyph outlines.
+fn run_paint_svg(path: &str, font_path: Option<&str>, options: &SvgFlags) -> ExitCode {
+    let blink = options.blink.then_some(".blink");
+    match paint_page(path, font_path, options.dark, blink) {
+        Ok(painted) => {
+            let size = noonoo::geometry::Size::new(800.0, painted.height.ceil());
+            let write = noonoo::svg::WriteOptions::default()
+                .rows(options.rows)
+                .blink(painted.blink)
+                .corner_radius(options.radius as f32);
+            println!("{}", noonoo::svg::to_svg(&painted.list, size, &write));
+            ExitCode::SUCCESS
+        }
+        Err(code) => code,
+    }
 }
 
 /// Resolve a `@font-face` `src`: `file:`/`data:` URLs pass through, a bare

@@ -33,6 +33,7 @@ noonoo-ini.workspace = true
 noonoo-toml.workspace = true
 noonoo-hx.workspace = true
 noonoo-svg.workspace = true
+noonoo-query.workspace = true
 noonoo-xml.workspace = true
 noonoo-ttf.workspace = true
 noonoo-caps.workspace = true

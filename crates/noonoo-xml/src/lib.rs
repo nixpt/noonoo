@@ -26,6 +26,9 @@ use noonoo_parse::{ParseError, ParseResult};
 pub fn parse(source: &str) -> ParseResult<Document> {
     let mut document = Document::new();
     let mut stack: Vec<NodeId> = vec![document.root()];
+    // The open elements' names as the source spells them: XML names are
+    // case-sensitive, though the DOM folds or adjusts them for lookups.
+    let mut names: Vec<&str> = Vec::new();
     let mut pos = 0;
 
     while pos < source.len() {
@@ -60,12 +63,10 @@ pub fn parse(source: &str) -> ParseResult<Document> {
                 .find('>')
                 .ok_or_else(|| ParseError::new(pos, "unterminated end tag"))?;
             let name = stripped[..end].trim();
-            let parent = stack
+            stack
                 .pop()
                 .ok_or_else(|| ParseError::new(pos, "stray end tag"))?;
-            let matches = document
-                .element(parent)
-                .is_some_and(|element| element.name == name);
+            let matches = names.pop() == Some(name);
             if !matches {
                 return Err(ParseError::new(
                     pos,
@@ -76,13 +77,15 @@ pub fn parse(source: &str) -> ParseResult<Document> {
                 return Err(ParseError::new(pos, "end tag with no open element"));
             }
             pos += 3 + end; // "</" + name + ">"
-        } else if rest.starts_with('<') {
+        } else if let Some(tag) = rest.strip_prefix('<') {
             let parent = *stack.last().unwrap();
             let (element, length, self_closing) =
                 parse_start_tag(&mut document, parent, rest, pos)?;
             append(&mut document, parent, element);
             if !self_closing {
                 stack.push(element);
+                let end = tag.bytes().position(is_name_end).unwrap_or(tag.len());
+                names.push(&tag[..end]);
             }
             pos += length;
         } else {
@@ -258,6 +261,20 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An end tag closes the element of the same name as the source spells
+    /// it, though the DOM folds it (`clipPath`, `linearGradient`); XML names
+    /// are case-sensitive, so another case does not close it.
+    #[test]
+    fn an_end_tag_matches_the_name_in_the_source_exactly() {
+        let ok = parse(r#"<svg><defs><clipPath id="a"><rect/></clipPath></defs></svg>"#);
+        assert!(ok.is_ok());
+        assert!(parse("<a><b></c></a>").is_err());
+        assert!(parse("<svg><clipPath></clippath></svg>").is_err());
+        assert!(parse("<svg><clippath></clipPath></svg>").is_err());
+        assert!(parse("<a><b></B></a>").is_err());
+        assert!(parse("<Item></Item>").is_ok());
+    }
 
     /// Without namespace resolution, an `<svg>` and what it holds are SVG:
     /// their attribute names keep their case, as XML's always would.

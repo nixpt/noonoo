@@ -31,6 +31,15 @@ pub enum Command {
         /// A font to render text as glyph outlines, if `--font` was given.
         font: Option<String>,
     },
+    /// Like `Paint`, but print an SVG picture.
+    PaintSvg {
+        /// The input path, or `-` for stdin.
+        path: String,
+        /// A font to render text as glyph outlines, if `--font` was given.
+        font: Option<String>,
+        /// The picture's options.
+        flags: SvgFlags,
+    },
     /// Convert a Markdown file (or stdin for `-`) to HTML.
     Markdown {
         /// The input path, or `-` for stdin.
@@ -83,6 +92,19 @@ pub enum Command {
     },
 }
 
+/// The options of `--paint-svg`.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct SvgFlags {
+    /// `--rows`: group each line of text with an id.
+    pub rows: bool,
+    /// `--blink`: blink the elements with class `blink`.
+    pub blink: bool,
+    /// `--radius <px>`: round the picture's corners.
+    pub radius: u32,
+    /// `--dark`: lay the page out for a dark colour scheme.
+    pub dark: bool,
+}
+
 /// Parse an argument list (including the program name, as `std::env::args`
 /// yields it) into a [`Command`].
 pub fn parse<I, S>(args: I) -> Result<Command, String>
@@ -109,6 +131,28 @@ where
         raw.remove(position);
     }
 
+    // The `--paint-svg` options, likewise anywhere.
+    let mut flags = SvgFlags::default();
+    for (name, flag) in [
+        ("--rows", &mut flags.rows),
+        ("--blink", &mut flags.blink),
+        ("--dark", &mut flags.dark),
+    ] {
+        if let Some(position) = raw.iter().position(|arg| arg == name) {
+            raw.remove(position);
+            *flag = true;
+        }
+    }
+    if let Some(position) = raw.iter().position(|arg| arg == "--radius") {
+        let value = raw.get(position + 1).and_then(|v| v.parse::<u32>().ok());
+        let Some(radius) = value else {
+            return Err("`--radius` needs a whole number of pixels".to_owned());
+        };
+        flags.radius = radius;
+        raw.remove(position + 1);
+        raw.remove(position);
+    }
+
     let mut args = raw.into_iter();
     let Some(first) = args.next() else {
         return Ok(Command::Help);
@@ -132,6 +176,11 @@ where
         "--paint" => Ok(Command::Paint {
             path: next_or_stdin(&mut args),
             font,
+        }),
+        "--paint-svg" => Ok(Command::PaintSvg {
+            path: next_or_stdin(&mut args),
+            font,
+            flags,
         }),
         "--md" => Ok(Command::Markdown {
             path: next_or_stdin(&mut args),
@@ -259,6 +308,34 @@ mod tests {
             })
         );
         assert!(parse(["noonoo", "--paint", "page.html", "--font"]).is_err());
+    }
+
+    #[test]
+    fn paint_svg_takes_a_font_and_flags() {
+        assert_eq!(
+            parse([
+                "noonoo",
+                "--paint-svg",
+                "p.html",
+                "--font",
+                "F.ttf",
+                "--rows",
+                "--radius",
+                "12",
+                "--blink"
+            ]),
+            Ok(Command::PaintSvg {
+                path: "p.html".into(),
+                font: Some("F.ttf".into()),
+                flags: SvgFlags {
+                    rows: true,
+                    blink: true,
+                    radius: 12,
+                    dark: false
+                },
+            })
+        );
+        assert!(parse(["noonoo", "--paint-svg", "p.html", "--radius", "x"]).is_err());
     }
 
     #[test]
