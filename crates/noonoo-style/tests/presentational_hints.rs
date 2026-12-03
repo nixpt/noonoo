@@ -204,3 +204,76 @@ fn height_attributes_size_tables_rows_and_cells() {
     assert_eq!(of("z"), Dimension::Auto);
     assert_eq!(of("d"), Dimension::Auto);
 }
+
+fn background_of(html: &str, css: &str, id: &str) -> noonoo_css::value::Color {
+    let doc = noonoo_html::parse(html);
+    let sheets: Vec<Stylesheet> = if css.is_empty() {
+        Vec::new()
+    } else {
+        vec![Stylesheet::parse(css).unwrap()]
+    };
+    let styles = compute(&doc, &sheets);
+    styles
+        .get(doc.get_element_by_id(id).unwrap())
+        .unwrap()
+        .background_color
+}
+
+fn rgb(r: u8, g: u8, b: u8) -> noonoo_css::value::Color {
+    noonoo_css::value::Color { r, g, b, a: 255 }
+}
+
+#[test]
+fn bgcolor_sets_the_background_of_body_tables_and_cells() {
+    let html = r##"<body id="b" bgcolor="#f6f6ef"><table id="t" bgcolor="#ff6600"><thead id="th" bgcolor="#010203"><tr id="r" bgcolor="#102030"><td id="d" bgcolor="red">a</td><th id="h" bgcolor="#0000ff">b</th></tr></thead></table></body>"##;
+    assert_eq!(background_of(html, "", "b"), rgb(0xf6, 0xf6, 0xef));
+    assert_eq!(background_of(html, "", "t"), rgb(0xff, 0x66, 0x00));
+    assert_eq!(background_of(html, "", "th"), rgb(1, 2, 3));
+    assert_eq!(background_of(html, "", "r"), rgb(0x10, 0x20, 0x30));
+    assert_eq!(background_of(html, "", "d"), rgb(255, 0, 0));
+    assert_eq!(background_of(html, "", "h"), rgb(0, 0, 255));
+}
+
+#[test]
+fn author_css_overrides_bgcolor() {
+    let html = r##"<table id="t" bgcolor="#ff6600"><tr><td>a</td></tr></table>"##;
+    assert_eq!(
+        background_of(html, "table { background: #123456 }", "t"),
+        rgb(0x12, 0x34, 0x56)
+    );
+}
+
+/// "Rules for parsing a legacy colour value": a bare hex, a short hex,
+/// junk read as zeros, and a failure that leaves the background alone.
+#[test]
+fn bgcolor_follows_the_legacy_colour_parsing_rules() {
+    let bg = |value: &str| {
+        background_of(
+            &format!(r#"<table id="t" bgcolor="{value}"><tr><td>a</td></tr></table>"#),
+            "",
+            "t",
+        )
+    };
+    assert_eq!(bg("ff6600"), rgb(0xff, 0x66, 0x00));
+    assert_eq!(bg("#f60"), rgb(0xff, 0x66, 0x00));
+    assert_eq!(bg("  #ff6600 "), rgb(0xff, 0x66, 0x00));
+    assert_eq!(bg("RED"), rgb(255, 0, 0));
+    assert_eq!(bg("chucknorris"), rgb(0xc0, 0x00, 0x00));
+    assert_eq!(bg("#12345678"), rgb(0x12, 0x45, 0x78));
+    assert_eq!(bg(""), noonoo_css::value::Color::TRANSPARENT);
+    assert_eq!(bg("transparent"), noonoo_css::value::Color::TRANSPARENT);
+}
+
+#[test]
+fn a_body_text_attribute_sets_the_text_colour() {
+    let doc = noonoo_html::parse(r##"<body id="b" text="#336699"><p id="p">x</p></body>"##);
+    let styles = compute(&doc, &[]);
+    let color = |id: &str| {
+        styles
+            .get(doc.get_element_by_id(id).unwrap())
+            .unwrap()
+            .color
+    };
+    assert_eq!(color("b"), rgb(0x33, 0x66, 0x99));
+    assert_eq!(color("p"), rgb(0x33, 0x66, 0x99));
+}

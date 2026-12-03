@@ -487,6 +487,20 @@ fn presentational_hints(
             hints.push(("vertical-align", valign));
         }
     }
+    // `bgcolor` on the body, tables and their parts is the background
+    // colour; `text` on the body is the text colour.
+    if matches!(
+        element.name.as_str(),
+        "body" | "table" | "thead" | "tbody" | "tfoot" | "tr" | "td" | "th"
+    ) && let Some(color) = element.attr("bgcolor").and_then(legacy_color)
+    {
+        hints.push(("background-color", color));
+    }
+    if element.name == "body"
+        && let Some(color) = element.attr("text").and_then(legacy_color)
+    {
+        hints.push(("color", color));
+    }
     if let Some(align) = element.attr("align") {
         hints.extend(align_hints(&element.name, &align.to_ascii_lowercase()));
     }
@@ -510,6 +524,69 @@ fn presentational_hints(
         hints.push(("padding", format!("{padding}px")));
     }
     hints
+}
+
+/// HTML's "rules for parsing a legacy colour value", as a CSS colour: a
+/// name, `#rgb`, or anything else read as hex digits (non-digits as zero)
+/// split into three components. `None` where the rules fail (empty, or
+/// `transparent`).
+fn legacy_color(value: &str) -> Option<String> {
+    let value = value.trim_matches(|c: char| c.is_ascii_whitespace());
+    if value.is_empty() || value.eq_ignore_ascii_case("transparent") {
+        return None;
+    }
+    if let Some(color) = noonoo_css::value::Color::named(&value.to_ascii_lowercase()) {
+        return Some(format!("#{:02x}{:02x}{:02x}", color.r, color.g, color.b));
+    }
+    let chars: Vec<char> = value.chars().collect();
+    if chars.len() == 4 && chars[0] == '#' && chars[1..].iter().all(char::is_ascii_hexdigit) {
+        let [r, g, b] = [chars[1], chars[2], chars[3]];
+        return Some(format!("#{r}{r}{g}{g}{b}{b}"));
+    }
+    // Characters beyond the BMP count as two zeros; keep at most 128.
+    let mut digits: Vec<char> = chars
+        .iter()
+        .flat_map(|&c| {
+            if c as u32 > 0xFFFF {
+                vec!['0', '0']
+            } else {
+                vec![c]
+            }
+        })
+        .take(128)
+        .collect();
+    if digits.first() == Some(&'#') {
+        digits.remove(0);
+    }
+    for c in &mut digits {
+        if !c.is_ascii_hexdigit() {
+            *c = '0';
+        }
+    }
+    while digits.is_empty() || digits.len() % 3 != 0 {
+        digits.push('0');
+    }
+    let mut length = digits.len() / 3;
+    let mut parts: Vec<&[char]> = digits.chunks(length).collect();
+    if length > 8 {
+        parts = parts.iter().map(|part| &part[length - 8..]).collect();
+        length = 8;
+    }
+    while length > 2 && parts.iter().all(|part| part[0] == '0') {
+        parts = parts.iter().map(|part| &part[1..]).collect();
+        length -= 1;
+    }
+    if length > 2 {
+        parts = parts.iter().map(|part| &part[..2]).collect();
+    }
+    let hex = |part: &[char]| part.iter().collect::<String>();
+    let pad = |part: &[char]| format!("{:0>2}", hex(part));
+    Some(format!(
+        "#{}{}{}",
+        pad(parts[0]),
+        pad(parts[1]),
+        pad(parts[2])
+    ))
 }
 
 /// The table a cell belongs to: up through its row and row group.
