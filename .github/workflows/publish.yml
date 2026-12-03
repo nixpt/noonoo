@@ -1,9 +1,10 @@
 name: Publish
 
-# Publishes the workspace crates to crates.io when a version tag is pushed,
-# using crates.io trusted publishing (OIDC): no API token is stored in the
-# repository. Each crate must list this repository, this workflow file
-# (publish.yml) and the `release` environment as a trusted publisher.
+# Publishes the workspace crates, then the integrations, to crates.io when a
+# version tag is pushed, using crates.io trusted publishing (OIDC): no API
+# token is stored in the repository. Each crate, the integrations too, must
+# list this repository, this workflow file (publish.yml) and the `release`
+# environment as a trusted publisher.
 #
 # Release steps: bump the version on a branch, merge it, then push an
 # annotated tag `vX.Y.Z` on the merge commit (main or release/X.Y).
@@ -19,6 +20,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Published after the workspace, in this order (noonoo-winit depends on
+  # the other two). noonoo-xip is not published (publish = false).
+  INTEGRATIONS: noonoo-vello noonoo-accesskit noonoo-winit
 
 jobs:
   publish:
@@ -49,6 +53,16 @@ jobs:
             echo "$wrong"
             exit 1
           fi
+          # The integrations sit outside the workspace but are published too.
+          for c in $INTEGRATIONS; do
+            v="$(cargo metadata --format-version 1 --no-deps \
+              --manifest-path "integrations/$c/Cargo.toml" \
+              | jq -r --arg n "$c" '.packages[] | select(.name == $n) | .version')"
+            if [ "$v" != "$tag" ]; then
+              echo "tag is $tag, but $c is $v"
+              exit 1
+            fi
+          done
 
       - name: Check the tag is on main or a release branch
         run: |
@@ -60,6 +74,15 @@ jobs:
 
       - name: Dry run
         run: cargo publish --workspace --locked --dry-run
+
+      - name: System libraries for the integrations
+        run: sudo apt-get update && sudo apt-get install -y libwayland-dev libxkbcommon-dev
+
+      - name: Build the integrations
+        run: |
+          for c in $INTEGRATIONS; do
+            cargo build --locked --manifest-path "integrations/$c/Cargo.toml"
+          done
 
       # A rerun after a partial failure skips the crates already uploaded.
       - name: Find crates already on crates.io at this version
@@ -81,6 +104,17 @@ jobs:
           done
           echo "excludes=$excludes" >> "$GITHUB_OUTPUT"
           echo "remaining=$remaining" >> "$GITHUB_OUTPUT"
+          integrations=""
+          for name in $INTEGRATIONS; do
+            index="https://index.crates.io/${name:0:2}/${name:2:2}/${name}"
+            if curl -fsS "$index" 2>/dev/null \
+                | jq -e --arg v "$tag" 'select(.vers == $v)' >/dev/null; then
+              echo "already published: $name $tag"
+            else
+              integrations="$integrations $name"
+            fi
+          done
+          echo "integrations=$integrations" >> "$GITHUB_OUTPUT"
 
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         if: steps.skip.outputs.remaining != '0'
@@ -93,3 +127,22 @@ jobs:
         env:
           EXCLUDES: ${{ steps.skip.outputs.excludes }}
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+
+      # A fresh token for the integrations; cargo waits for each upload to
+      # reach the index, so the workspace publish can use up the first one.
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        if: steps.skip.outputs.integrations != ''
+        id: auth-integrations
+
+      # Built in an earlier step, before any token exists, so no build script or
+      # dependency of theirs ever runs with a token in its environment.
+      # Packaging still resolves each against the crates.io index.
+      - name: Publish the integrations
+        if: steps.skip.outputs.integrations != ''
+        run: |
+          for c in $TODO; do
+            cargo publish --locked --no-verify --manifest-path "integrations/$c/Cargo.toml"
+          done
+        env:
+          TODO: ${{ steps.skip.outputs.integrations }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth-integrations.outputs.token }}
