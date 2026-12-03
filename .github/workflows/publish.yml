@@ -1,0 +1,64 @@
+name: Publish
+
+# Publishes the workspace crates to crates.io when a version tag is pushed,
+# using crates.io trusted publishing (OIDC): no API token is stored in the
+# repository. Each crate must list this repository, this workflow file
+# (publish.yml) and the `release` environment as a trusted publisher.
+#
+# Release steps: bump the version on a branch, merge it, then push an
+# annotated tag `vX.Y.Z` on the merge commit (main or release/X.Y).
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  publish:
+    name: publish to crates.io
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Check the tag matches the workspace version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(cargo metadata --format-version 1 --no-deps \
+            | jq -r '.packages[] | select(.name == "noonoo") | .version')"
+          echo "tag $tag, workspace $version"
+          test "$tag" = "$version"
+
+      - name: Check the tag is on main or a release branch
+        run: |
+          git branch -r --contains "$GITHUB_SHA" \
+            | grep -E '^\s*origin/(main|release/[0-9]+\.[0-9]+)$'
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+      - name: Dry run
+        run: cargo publish --workspace --locked --dry-run
+
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+
+      - name: Publish
+        run: cargo publish --workspace --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
