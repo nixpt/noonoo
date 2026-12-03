@@ -75,6 +75,15 @@ jobs:
       - name: Dry run
         run: cargo publish --workspace --locked --dry-run
 
+      - name: System libraries for the integrations
+        run: sudo apt-get update && sudo apt-get install -y libwayland-dev libxkbcommon-dev
+
+      - name: Build the integrations
+        run: |
+          for c in $INTEGRATIONS; do
+            cargo build --locked --manifest-path "integrations/$c/Cargo.toml"
+          done
+
       # A rerun after a partial failure skips the crates already uploaded.
       - name: Find crates already on crates.io at this version
         id: skip
@@ -119,21 +128,20 @@ jobs:
           EXCLUDES: ${{ steps.skip.outputs.excludes }}
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
 
-      - name: System libraries for the integrations
-        if: steps.skip.outputs.integrations != ''
-        run: sudo apt-get update && sudo apt-get install -y libwayland-dev libxkbcommon-dev
-
-      # A fresh token: the integrations build for real (their noonoo
-      # dependencies are on crates.io by now), which can outlast the first.
+      # A fresh token for the integrations; cargo waits for each upload to
+      # reach the index, so the workspace publish can use up the first one.
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         if: steps.skip.outputs.integrations != ''
         id: auth-integrations
 
+      # Built in an earlier step, before any token exists, so no build script or
+      # dependency of theirs ever runs with a token in its environment.
+      # Packaging still resolves each against the crates.io index.
       - name: Publish the integrations
         if: steps.skip.outputs.integrations != ''
         run: |
           for c in $TODO; do
-            cargo publish --locked --manifest-path "integrations/$c/Cargo.toml"
+            cargo publish --locked --no-verify --manifest-path "integrations/$c/Cargo.toml"
           done
         env:
           TODO: ${{ steps.skip.outputs.integrations }}
