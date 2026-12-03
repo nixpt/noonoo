@@ -90,7 +90,7 @@ impl Format12 {
             } else if start > code {
                 hi = mid;
             } else {
-                return Some((self.groups[mid].2 + (code - start)) as u16);
+                return Some(self.groups[mid].2.wrapping_add(code - start) as u16);
             }
         }
         None
@@ -109,7 +109,9 @@ pub(crate) fn parse(data: &[u8], offset: usize) -> ParseResult<Option<Cmap>> {
         let platform = reader.u16()?;
         let encoding = reader.u16()?;
         let sub_offset = reader.u32()? as usize;
-        let sub_at = offset + sub_offset;
+        let Some(sub_at) = offset.checked_add(sub_offset) else {
+            continue;
+        };
         let Some(format) = be_u16(data, sub_at) else {
             continue;
         };
@@ -152,6 +154,8 @@ fn parse_format4(data: &[u8], at: usize) -> ParseResult<Format4> {
     let _language = reader.u16()?;
     let seg_count = (reader.u16()? / 2) as usize;
     reader.skip(6)?; // searchRange, entrySelector, rangeShift
+    // endCode, reservedPad, startCode, idDelta and idRangeOffset.
+    reader.expect_records(seg_count, 8)?;
 
     let mut end = Vec::with_capacity(seg_count);
     for _ in 0..seg_count {
@@ -172,8 +176,9 @@ fn parse_format4(data: &[u8], at: usize) -> ParseResult<Format4> {
         range_offset.push(reader.u16()?);
     }
 
-    let subtable = data
-        .get(at..at + length)
+    let subtable = at
+        .checked_add(length)
+        .and_then(|to| data.get(at..to))
         .ok_or_else(|| reader.error("format 4 subtable runs past the font"))?
         .to_vec();
 
@@ -196,6 +201,7 @@ fn parse_format12(data: &[u8], at: usize) -> ParseResult<Format12> {
     let _length = reader.u32()?;
     let _language = reader.u32()?;
     let count = reader.u32()? as usize;
+    reader.expect_records(count, 12)?;
 
     let mut groups = Vec::with_capacity(count);
     for _ in 0..count {
