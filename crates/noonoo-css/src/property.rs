@@ -175,6 +175,8 @@ pub enum Property {
     Visibility,
     /// `cursor`.
     Cursor,
+    /// `color-scheme`.
+    ColorScheme,
     /// A custom property (`--foo`).
     Custom(String),
     /// A property Noonoo parses but does not model.
@@ -271,6 +273,7 @@ impl Property {
             "z-index" => Self::ZIndex,
             "visibility" => Self::Visibility,
             "cursor" => Self::Cursor,
+            "color-scheme" => Self::ColorScheme,
             _ => Self::Unknown(name),
         }
     }
@@ -368,6 +371,7 @@ impl Property {
             Self::ZIndex => "z-index",
             Self::Visibility => "visibility",
             Self::Cursor => "cursor",
+            Self::ColorScheme => "color-scheme",
             Self::Custom(_) | Self::Unknown(_) => unreachable!("handled by name()"),
         }
     }
@@ -801,7 +805,7 @@ fn classify_border(values: Vec<Value>) -> (Option<Value>, Option<Value>, Option<
             } else {
                 style = Some(value);
             }
-        } else if value.as_color().is_some() {
+        } else if value.as_color().is_some() || value.is_light_dark() {
             color = Some(value);
         }
     }
@@ -891,7 +895,7 @@ fn expand_background(values: Vec<Value>, important: bool) -> Vec<Declaration> {
     let color = values
         .iter()
         .find_map(|value| {
-            if value.as_color().is_some() {
+            if value.as_color().is_some() || value.is_light_dark() {
                 Some(value.clone())
             } else {
                 value

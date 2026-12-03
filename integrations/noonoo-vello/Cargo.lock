@@ -229,6 +229,7 @@ name = "noonoo-paint"
 version = "0.20.1"
 dependencies = [
  "noonoo-css",
+ "noonoo-dom",
  "noonoo-geometry",
  "noonoo-json",
  "noonoo-layout",

@@ -13,6 +13,21 @@ impl<'a> Reader<'a> {
         Self { data, pos: 0 }
     }
 
+    /// The bytes left after the cursor.
+    pub(crate) fn remaining(&self) -> usize {
+        self.data.len().saturating_sub(self.pos)
+    }
+
+    /// Check that `count` records of `size` bytes each fit in what is left,
+    /// before anything is allocated for them: a count taken from the file
+    /// is never trusted past the bytes that could back it.
+    pub(crate) fn expect_records(&self, count: usize, size: usize) -> ParseResult<()> {
+        match count.checked_mul(size) {
+            Some(bytes) if bytes <= self.remaining() => Ok(()),
+            _ => Err(self.error("record count exceeds the table")),
+        }
+    }
+
     pub(crate) fn seek(&mut self, pos: usize) {
         self.pos = pos;
     }
