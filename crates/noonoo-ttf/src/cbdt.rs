@@ -37,8 +37,24 @@ fn u32_at(data: &[u8], at: usize) -> Option<u32> {
 /// The bitmap for `glyph` from the largest strike that has one.
 ///
 /// `cblc` and `cbdt` are the tables' offsets in `data`.
-pub(crate) fn bitmap(data: &[u8], cblc: usize, cbdt: usize, glyph: u16) -> Option<ColorBitmap<'_>> {
-    let sizes = u32_at(data, cblc + 4)? as usize;
+/// `cblc_length` is the `CBLC` table's length.
+pub(crate) fn bitmap(
+    data: &[u8],
+    cblc: usize,
+    cblc_length: usize,
+    cbdt: usize,
+    glyph: u16,
+) -> Option<ColorBitmap<'_>> {
+    let sizes = u32_at(data, cblc.checked_add(4)?)? as usize;
+    // The `BitmapSize` records must fit in the table (and the file); a count
+    // that claims more is not trusted.
+    let records = sizes.checked_mul(48)?;
+    let available = cblc_length
+        .min(data.len().saturating_sub(cblc))
+        .saturating_sub(8);
+    if records > available {
+        return None;
+    }
     (0..sizes)
         .filter_map(|size| strike(data, cblc, cbdt, cblc + 8 + size * 48, glyph))
         .max_by_key(|bitmap| bitmap.ppem)
@@ -56,7 +72,10 @@ fn strike(
     let array = cblc + u32_at(data, record)? as usize;
     let subtables = u32_at(data, record + 8)? as usize;
     let ppem = u16::from(*data.get(record + 45)?);
-    for entry in 0..subtables {
+    // The index array must lie in the file; stop at the first record that
+    // does not.
+    let room = data.len().saturating_sub(array) / 8;
+    for entry in 0..subtables.min(room) {
         let at = array + entry * 8;
         let first = u16_at(data, at)?;
         let last = u16_at(data, at + 2)?;

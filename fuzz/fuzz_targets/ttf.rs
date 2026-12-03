@@ -13,8 +13,12 @@ fuzz_target!(|data: &[u8]| {
         let glyph = font.glyph_for_char_or_notdef(character);
         let _ = font.advance(glyph);
         let _ = font.kern(glyph, glyph);
+        let _ = font.kern(glyph, 1);
+        let _ = font.color_bitmap(glyph);
     }
     for glyph in 0..font.glyph_count().min(256) {
+        let _ = font.kern(glyph, glyph.wrapping_add(1));
+        let _ = font.color_bitmap(glyph);
         if let Some(outline) = font.outline(glyph) {
             let _ = outline.bounds();
             let _ = outline.flatten(4);
