@@ -5225,3 +5225,21 @@ fn an_inline_box_spans_the_preserved_space_it_holds() {
     assert_eq!(trail.0, 0.0, "{trail:?}");
     assert!((trail.1 - lead.1).abs() < 0.01, "{trail:?}");
 }
+
+/// Preserved spaces belong to the text they came from: the prompt's space
+/// before a cursor element is not the cursor's.
+#[test]
+fn an_inline_box_keeps_to_its_own_preserved_spaces() {
+    let span = |html: &str, id_: &str| {
+        let (doc, tree) = page(html, "div { white-space: pre; font-size: 16px }", 400.0);
+        let b = tree.get(id(&doc, id_)).expect("inline box");
+        (b.rect.x, b.rect.width)
+    };
+    let (_, cell) = span(r#"<div>x<span id="s"> </span></div>"#, "s");
+    let (x, w) = span(r#"<div>x <span id="s"> </span></div>"#, "s");
+    assert!((w - cell).abs() < 0.01, "{x} {w} {cell}");
+    let (x1, w1) = span(r#"<div>x <span id="s"> a </span> y</div>"#, "s");
+    assert!((w1 - 3.0 * cell).abs() < 0.5, "{x1} {w1} {cell}");
+    // The outer space sits between x and the box.
+    assert!((x1 - 2.0 * cell).abs() < 0.5, "{x1} {cell}");
+}
