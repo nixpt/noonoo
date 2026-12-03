@@ -1,6 +1,7 @@
 [package]
 name = "noonoo-hx"
 description = "Noonoo's htmx-like layer: declarative attributes driving fetch + DOM swaps."
+readme = "README.md"
 version.workspace = true
 license.workspace = true
 homepage.workspace = true
@@ -18,3 +19,4 @@ noonoo-dom.workspace = true
 noonoo-events.workspace = true
 noonoo-html.workspace = true
 noonoo-net.workspace = true
+noonoo-query.workspace = true

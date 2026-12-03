@@ -16,11 +16,13 @@ impl SelectorList {
         element: &E,
         ctx: MatchContext,
     ) -> Option<Specificity> {
-        self.selectors
-            .iter()
-            .filter(|selector| selector.matches(element, ctx))
-            .map(ComplexSelector::specificity)
-            .max()
+        budget::scoped(|| {
+            self.selectors
+                .iter()
+                .filter(|selector| selector.matches(element, ctx))
+                .map(ComplexSelector::specificity)
+                .max()
+        })
     }
 
     /// The specificity of the most specific selector that styles
@@ -32,11 +34,13 @@ impl SelectorList {
         ctx: MatchContext,
         pseudo: &str,
     ) -> Option<Specificity> {
-        self.selectors
-            .iter()
-            .filter(|selector| selector.matches_pseudo(element, ctx, pseudo))
-            .map(ComplexSelector::specificity)
-            .max()
+        budget::scoped(|| {
+            self.selectors
+                .iter()
+                .filter(|selector| selector.matches_pseudo(element, ctx, pseudo))
+                .map(ComplexSelector::specificity)
+                .max()
+        })
     }
 
     /// The highest specificity across all selectors, regardless of matching.
@@ -55,7 +59,7 @@ impl ComplexSelector {
         if self.compounds.is_empty() {
             return false;
         }
-        self.match_at(self.compounds.len() - 1, element, ctx)
+        budget::guarded(|| self.match_at(self.compounds.len() - 1, element, ctx))
     }
 
     /// Whether this selector styles `element`'s `::pseudo`: the last
@@ -72,12 +76,15 @@ impl ComplexSelector {
         if !names_it || rest.iter().any(|c| c.pseudo_element.is_some()) {
             return false;
         }
-        last.matches_element(element, ctx)
-            && self.match_left(self.compounds.len() - 1, element, ctx)
+        budget::guarded(|| {
+            last.matches_element(element, ctx)
+                && self.match_left(self.compounds.len() - 1, element, ctx)
+        })
     }
 
     /// Match `compounds[index]` against `element`, then walk leftward.
     fn match_at<E: Element>(&self, index: usize, element: &E, ctx: MatchContext) -> bool {
+        budget::spend(1);
         if !self.compounds[index].matches(element, ctx) {
             return false;
         }
@@ -166,12 +173,13 @@ impl CompoundSelector {
                 SimpleSelector::Id(_) => spec.ids += 1,
                 SimpleSelector::Class(_) | SimpleSelector::Attribute(_) => spec.classes += 1,
                 SimpleSelector::PseudoClass(pseudo) => match pseudo {
-                    // :not()/:is() take their most specific argument.
+                    // :not()/:is()/:has() take their most specific argument.
                     PseudoClass::Not(inner) | PseudoClass::Is(inner) => {
-                        let inner = inner.max_specificity();
-                        spec.ids += inner.ids;
-                        spec.classes += inner.classes;
-                        spec.types += inner.types;
+                        spec = spec + inner.max_specificity();
+                    }
+                    PseudoClass::Has(list) => {
+                        let inner = list.iter().map(RelativeSelector::specificity).max();
+                        spec = spec + inner.unwrap_or_default();
                     }
                     _ => spec.classes += 1,
                 },
@@ -296,6 +304,7 @@ impl PseudoClass {
             PseudoClass::Root => element.parent().is_none(),
             PseudoClass::Not(inner) => !inner.matches(element, ctx),
             PseudoClass::Is(inner) => inner.matches(element, ctx),
+            PseudoClass::Has(list) => list.iter().any(|relative| relative.matches_from(element)),
             PseudoClass::Hover => ctx.hovered,
             PseudoClass::Focus => ctx.focused,
             PseudoClass::Active => ctx.active,
