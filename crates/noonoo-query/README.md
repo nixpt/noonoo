@@ -4,7 +4,7 @@ Full-selector DOM queries (`query_selector`, `query_selector_all`, `matches`) an
 
 ## Where it sits
 
-Depends on these noonoo crates: `noonoo-dom`, `noonoo-parse`, `noonoo-selectors`. Used by: `noonoo-style`.
+Depends on these noonoo crates: `noonoo-dom`, `noonoo-parse`, `noonoo-selectors`. Used by: `noonoo-hx`, `noonoo-style`.
 
 ## Usage
 
