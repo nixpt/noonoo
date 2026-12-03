@@ -1119,3 +1119,31 @@ fn unmapped_generic_with_no_faces_is_none() {
     let families = vec!["serif".to_owned()];
     assert!(set.select_best(&families, 400, false).is_none());
 }
+
+#[test]
+fn a_face_registered_under_the_generic_name_wins_over_the_table() {
+    let mono = Font::parse(&minimal_font_with_em(3000)).unwrap();
+    let universal = Font::parse(&minimal_font_with_em(2000)).unwrap();
+    let table = Font::parse(&minimal_font_with_em(1000)).unwrap();
+    let mut set = FontSet::new();
+    set.add("", 400, false, &universal);
+    set.add("DejaVu Sans Mono", 400, false, &table);
+    set.add("monospace", 400, false, &mono);
+    let families = vec!["monospace".to_owned()];
+    assert_eq!(
+        set.select_best(&families, 400, false)
+            .unwrap()
+            .units_per_em(),
+        3000
+    );
+    // Without a literal face the table still applies, before the universal.
+    let mut set = FontSet::new();
+    set.add("", 400, false, &universal);
+    set.add("DejaVu Sans Mono", 400, false, &table);
+    assert_eq!(
+        set.select_best(&families, 400, false)
+            .unwrap()
+            .units_per_em(),
+        1000
+    );
+}

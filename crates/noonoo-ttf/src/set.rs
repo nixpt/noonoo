@@ -216,11 +216,16 @@ impl<'a> FontSet<'a> {
         }
         families
             .iter()
-            .find_map(|family| match self.generic(family) {
-                Some(names) => names
-                    .iter()
-                    .find_map(|name| self.select(name, weight, italic)),
-                None => self.select(family, weight, italic),
+            .find_map(|family| {
+                // Faces a host registered under the literal name (a generic
+                // keyword included) win; then the generic's table names.
+                self.select(family, weight, italic).or_else(|| {
+                    self.generic(family).and_then(|names| {
+                        names
+                            .iter()
+                            .find_map(|name| self.select(name, weight, italic))
+                    })
+                })
             })
             .or_else(|| self.select_universal(weight, italic))
     }
