@@ -12,6 +12,9 @@ use noonoo_parse::ParseResult;
 
 use crate::reader::Reader;
 
+/// The most pairs kept across all subtables.
+const MAX_PAIRS: usize = 65_536;
+
 /// A kerning pair, in font units: `(left glyph, right glyph, adjustment)`.
 pub(crate) type Pair = (u16, u16, i16);
 
@@ -35,9 +38,15 @@ pub(crate) fn parse(data: &[u8], offset: usize) -> ParseResult<Vec<Pair>> {
 
         let format = coverage >> 8;
         let horizontal = coverage & 0x0001 != 0;
-        if format == 0 && horizontal {
-            let count = reader.u16()?;
+        if format == 0 && horizontal && length >= 14 {
+            let declared = reader.u16()? as usize;
             reader.skip(6)?; // searchRange, entrySelector, rangeShift
+            // Only the pairs the subtable's own length holds (14 bytes of
+            // header, then six per pair), whatever `nPairs` claims.
+            let count = declared
+                .min((length - 14) / 6)
+                .min(MAX_PAIRS.saturating_sub(pairs.len()));
+            reader.expect_records(count, 6)?;
             for _ in 0..count {
                 let left = reader.u16()?;
                 let right = reader.u16()?;
