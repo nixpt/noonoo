@@ -360,6 +360,11 @@ impl LayoutTree {
         &self.roots
     }
 
+    /// The viewport this tree was laid out for.
+    pub fn viewport(&self) -> Size {
+        self.viewport
+    }
+
     /// The total height of the laid-out content (the bottom of the lowest root
     /// box). The scroll range is this minus the viewport height.
     pub fn content_height(&self) -> f32 {

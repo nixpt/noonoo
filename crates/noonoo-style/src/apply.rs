@@ -190,6 +190,58 @@ fn has_current_color(value: &Value) -> bool {
     }
 }
 
+fn has_light_dark(value: &Value) -> bool {
+    match value {
+        Value::Function { name, args } => {
+            name.eq_ignore_ascii_case("light-dark") || args.iter().any(has_light_dark)
+        }
+        Value::Group(args) => args.iter().any(has_light_dark),
+        _ => false,
+    }
+}
+
+/// `value` with every `light-dark(a, b)` replaced by the argument the used
+/// scheme picks. A call without exactly two arguments is left as it is (and
+/// so, as an unknown colour, is ignored).
+fn with_light_dark(value: &Value, dark: bool) -> Value {
+    match value {
+        Value::Function { name, args } if name.eq_ignore_ascii_case("light-dark") => {
+            let parts: Vec<&Value> = args
+                .iter()
+                .filter(|arg| !matches!(arg, Value::Comma))
+                .collect();
+            match parts.as_slice() {
+                [light, dark_value] => with_light_dark(if dark { dark_value } else { light }, dark),
+                _ => value.clone(),
+            }
+        }
+        Value::Function { name, args } => Value::Function {
+            name: name.clone(),
+            args: args.iter().map(|arg| with_light_dark(arg, dark)).collect(),
+        },
+        Value::Group(args) => {
+            Value::Group(args.iter().map(|arg| with_light_dark(arg, dark)).collect())
+        }
+        other => other.clone(),
+    }
+}
+
+/// The used `color-scheme`: dark when only `dark` is listed, or when both
+/// are and the host prefers dark; `normal` (and anything else) is light.
+fn used_scheme_is_dark(values: &[Value], prefers_dark: bool) -> bool {
+    let (mut light, mut dark) = (false, false);
+    for value in values {
+        if let Value::Keyword(keyword) = value {
+            match keyword.to_ascii_lowercase().as_str() {
+                "light" => light = true,
+                "dark" => dark = true,
+                _ => {}
+            }
+        }
+    }
+    dark && (!light || prefers_dark)
+}
+
 fn with_current_color(value: &Value, color: noonoo_css::Color) -> Value {
     match value {
         Value::Keyword(k) if k.eq_ignore_ascii_case("currentcolor") => Value::Color(color),
@@ -209,6 +261,7 @@ fn with_current_color(value: &Value, color: noonoo_css::Color) -> Value {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn apply(
     style: &mut ComputedStyle,
     property: &Property,
@@ -217,7 +270,20 @@ pub(crate) fn apply(
     root: f32,
     viewport: Viewport,
     parent: Option<&ComputedStyle>,
+    prefers_dark: bool,
 ) {
+    // `light-dark(a, b)` is `a` under a light used `color-scheme` and `b`
+    // under a dark one (applied before every colour, see the cascade).
+    let chosen;
+    let values = if values.iter().any(has_light_dark) {
+        chosen = values
+            .iter()
+            .map(|value| with_light_dark(value, style.dark_scheme))
+            .collect::<Vec<_>>();
+        &chosen[..]
+    } else {
+        values
+    };
     // `currentColor` is this element's `color` (applied first by the
     // cascade); on `color` itself that is the inherited colour.
     let substituted;
@@ -518,11 +584,16 @@ pub(crate) fn apply(
         }
         Property::RowGap => set_px(&mut style.row_gap, values, font_size, root, viewport),
         Property::ColumnGap => set_px(&mut style.column_gap, values, font_size, root, viewport),
+        Property::ColorScheme => style.dark_scheme = used_scheme_is_dark(values, prefers_dark),
         Property::Color => set_first(&mut style.color, color(values)),
         Property::BackgroundColor => set_first(&mut style.background_color, color(values)),
         Property::BackgroundImage => {
             style.background_image =
                 crate::gradient::parse(values, font_size, root, viewport, style.color);
+            style.background_url = values.iter().find_map(|value| match value {
+                Value::Url(url) => Some(url.clone()),
+                _ => None,
+            });
         }
         Property::FontWeight => set_font_weight(&mut style.font_weight, values),
         Property::FontStyle => {
@@ -927,6 +998,7 @@ fn is_inherited(property: &Property) -> bool {
     matches!(
         property,
         Property::Color
+            | Property::ColorScheme
             | Property::FontSize
             | Property::FontWeight
             | Property::FontStyle
@@ -1014,7 +1086,10 @@ fn copy_property(dst: &mut ComputedStyle, src: &ComputedStyle, property: &Proper
         Property::ColumnGap => dst.column_gap = src.column_gap,
         Property::Color => dst.color = src.color,
         Property::BackgroundColor => dst.background_color = src.background_color,
-        Property::BackgroundImage => dst.background_image = src.background_image.clone(),
+        Property::BackgroundImage => {
+            dst.background_image = src.background_image.clone();
+            dst.background_url = src.background_url.clone();
+        }
         Property::FontSize => dst.font_size = src.font_size,
         Property::FontWeight => dst.font_weight = src.font_weight,
         Property::FontStyle => dst.font_style = src.font_style,
@@ -1034,6 +1109,7 @@ fn copy_property(dst: &mut ComputedStyle, src: &ComputedStyle, property: &Proper
         Property::OverflowY => dst.overflow_y = src.overflow_y,
         Property::ZIndex => dst.z_index = src.z_index,
         Property::Visibility => dst.visibility = src.visibility,
+        Property::ColorScheme => dst.dark_scheme = src.dark_scheme,
         Property::Cursor => dst.cursor = src.cursor.clone(),
         _ => {}
     }

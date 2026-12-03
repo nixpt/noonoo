@@ -618,6 +618,26 @@ mod tests {
     }
 
     #[test]
+    fn default_font_family_is_serif() {
+        let (doc, styles) = styled(
+            "<p>x</p><code>y</code><div style=\"font-family: system-ui\">z</div>",
+            "",
+        );
+        let p = doc.get_elements_by_tag_name("p")[0];
+        assert_eq!(styles.get(p).unwrap().font_family, vec!["serif".to_owned()]);
+        let c = doc.get_elements_by_tag_name("code")[0];
+        assert_eq!(
+            styles.get(c).unwrap().font_family,
+            vec!["monospace".to_owned()]
+        );
+        let d = doc.get_elements_by_tag_name("div")[0];
+        assert_eq!(
+            styles.get(d).unwrap().font_family,
+            vec!["system-ui".to_owned()]
+        );
+    }
+
+    #[test]
     fn text_decoration_reaches_computed_style() {
         let (doc, styles) = styled(
             r#"<p class="x">hi</p>"#,

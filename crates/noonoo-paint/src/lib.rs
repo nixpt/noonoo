@@ -24,6 +24,7 @@
 #![warn(missing_docs)]
 
 pub use noonoo_css::Color;
+use noonoo_dom::NodeId;
 use noonoo_geometry::{Point, Rect};
 use noonoo_json::Json;
 use noonoo_layout::{BoxKind, LayoutBox, LayoutTree};
@@ -282,14 +283,53 @@ pub fn paint(styles: &Styles, layout: &LayoutTree) -> CommandList {
     paint_with(styles, layout, &TextRuns)
 }
 
+/// The canvas background: the colour of the root element's background, or
+/// of the body's when the root has none, painted over the whole canvas
+/// (CSS Backgrounds 3, section 2.11.2). The element it came from does not
+/// paint it again.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Canvas {
+    /// The colour that fills the canvas.
+    pub color: Color,
+    /// The element whose background this is; it paints none of its own.
+    pub source: NodeId,
+}
+
 /// Paint a laid-out document, using `glyphs` to draw every text run.
 pub fn paint_with(styles: &Styles, layout: &LayoutTree, glyphs: &dyn Glyphs) -> CommandList {
+    paint_canvas(styles, layout, glyphs, None)
+}
+
+/// Paint a laid-out document with `canvas` filling the page behind it.
+///
+/// The canvas covers the viewport, or the whole content when that is
+/// taller, so a root background reaches past the end of a short page.
+pub fn paint_canvas(
+    styles: &Styles,
+    layout: &LayoutTree,
+    glyphs: &dyn Glyphs,
+    canvas: Option<Canvas>,
+) -> CommandList {
     let mut list = CommandList(Vec::new());
+    if let Some(canvas) = canvas {
+        let viewport = layout.viewport();
+        list.0.push(Command::FillRect {
+            rect: Rect::new(
+                0.0,
+                0.0,
+                viewport.width,
+                viewport.height.max(layout.content_height()),
+            ),
+            color: canvas.color,
+            radius: (0.0, 0.0, 0.0, 0.0),
+        });
+    }
+    let source = canvas.map(|canvas| canvas.source);
     let boxes = layout.boxes();
     let mut roots = layout.root_indices().to_vec();
     roots.sort_by_key(|&root| (boxes[root].z_tier, boxes[root].z_index));
     for root in roots {
-        paint_box(root, layout, styles, glyphs, 0.0, 0.0, &mut list);
+        paint_box(root, layout, styles, glyphs, (0.0, 0.0), source, &mut list);
     }
     list
 }
@@ -341,8 +381,8 @@ fn paint_box(
     layout: &LayoutTree,
     styles: &Styles,
     glyphs: &dyn Glyphs,
-    tx: f32,
-    ty: f32,
+    (tx, ty): (f32, f32),
+    canvas_source: Option<NodeId>,
     out: &mut CommandList,
 ) {
     let boxes = layout.boxes();
@@ -402,7 +442,7 @@ fn paint_box(
                     element_radius,
                 });
             }
-            if style.background_color.a > 0 {
+            if style.background_color.a > 0 && Some(b.style_node) != canvas_source {
                 out.0.push(Command::FillRect {
                     rect,
                     color: style.background_color,
@@ -519,7 +559,15 @@ fn paint_box(
     let mut children = b.children.clone();
     children.sort_by_key(|&child| (boxes[child].z_tier, boxes[child].z_index));
     for child in children {
-        paint_box(child, layout, styles, glyphs, child_tx, child_ty, out);
+        paint_box(
+            child,
+            layout,
+            styles,
+            glyphs,
+            (child_tx, child_ty),
+            canvas_source,
+            out,
+        );
     }
     paint_collapsed_borders(layout, b, rect, out);
     if b.clips {
