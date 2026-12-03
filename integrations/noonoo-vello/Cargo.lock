@@ -229,6 +229,7 @@ name = "noonoo-paint"
 version = "0.20.1"
 dependencies = [
  "noonoo-css",
+ "noonoo-dom",
  "noonoo-geometry",
  "noonoo-json",
  "noonoo-layout",
@@ -501,11 +502,3 @@ checksum = "29ce2c8a9384ad323cf564b67da86e21d3cfdff87908bc1223ed5c99bc792713"
 dependencies = [
  "zune-core",
 ]
-
-[[patch.unused]]
-name = "noonoo-a11y"
-version = "0.20.1"
-
-[[patch.unused]]
-name = "noonoo-html"
-version = "0.20.1"

@@ -82,9 +82,10 @@ impl Font {
     /// A glyph's outline, in font units (y up), or `None` if the font has no
     /// `glyf` outlines (e.g. a CFF font) or the glyph index is out of range.
     pub fn outline(&self, glyph: u16) -> Option<Outline> {
-        Some(Outline {
-            contours: self.glyph_contours(glyph, 0)?,
-        })
+        let mut walk = Walk::default();
+        let contours = self.glyph_contours(glyph, 0, &mut walk)?;
+        // A glyph that ran out of budget has no usable outline.
+        (!walk.exhausted).then_some(Outline { contours })
     }
 
     /// Lay `text` out along the baseline and return one polygon per visible
@@ -123,9 +124,12 @@ impl Font {
         Some((start, end))
     }
 
-    fn glyph_contours(&self, glyph: u16, depth: usize) -> Option<Vec<Contour>> {
-        if depth > 8 {
-            return None; // a cyclic or absurdly deep composite
+    fn glyph_contours(&self, glyph: u16, depth: usize, walk: &mut Walk) -> Option<Vec<Contour>> {
+        if depth > MAX_COMPOSITE_DEPTH || walk.exhausted {
+            return None; // absurdly deep, or out of budget
+        }
+        if walk.stack.contains(&glyph) {
+            return None; // a glyph that includes itself, directly or not
         }
         let (start, end) = self.glyph_range(glyph)?;
         if end <= start {
@@ -140,15 +144,35 @@ impl Font {
         // contour count; the simple/composite layouts diverge below it.
         reader.skip(8).ok()?;
         if num_contours >= 0 {
-            parse_simple(&mut reader, num_contours as usize).ok()
+            let contours = parse_simple(&mut reader, num_contours as usize).ok()?;
+            let points: usize = contours.iter().map(|c| c.points.len()).sum();
+            walk.points = walk.points.saturating_add(points);
+            if walk.points > MAX_OUTLINE_POINTS {
+                walk.exhausted = true;
+                return None;
+            }
+            Some(contours)
         } else {
-            self.parse_composite(&mut reader, depth).ok()
+            walk.stack.push(glyph);
+            let result = self.parse_composite(&mut reader, depth, walk).ok();
+            walk.stack.pop();
+            result
         }
     }
 
-    fn parse_composite(&self, reader: &mut Reader, depth: usize) -> ParseResult<Vec<Contour>> {
+    fn parse_composite(
+        &self,
+        reader: &mut Reader,
+        depth: usize,
+        walk: &mut Walk,
+    ) -> ParseResult<Vec<Contour>> {
         let mut contours = Vec::new();
         loop {
+            walk.components += 1;
+            if walk.components > MAX_COMPONENTS || walk.exhausted {
+                walk.exhausted = true;
+                return Err(reader.error("composite glyph work budget exceeded"));
+            }
             let flags = reader.u16()?;
             let component = reader.u16()?;
             let (arg1, arg2) = if flags & ARG_1_AND_2_ARE_WORDS != 0 {
@@ -182,7 +206,7 @@ impl Font {
                 (0.0, 0.0)
             };
 
-            if let Some(mut component_contours) = self.glyph_contours(component, depth + 1) {
+            if let Some(mut component_contours) = self.glyph_contours(component, depth + 1, walk) {
                 for contour in &mut component_contours {
                     for point in &mut contour.points {
                         let x = a * point.x + c * point.y + dx;
@@ -202,6 +226,23 @@ impl Font {
     }
 }
 
+/// How deep composite glyphs may nest.
+const MAX_COMPOSITE_DEPTH: usize = 8;
+/// The most components one `outline` call visits, in total.
+const MAX_COMPONENTS: usize = 256;
+/// The most points one `outline` call builds, in total.
+const MAX_OUTLINE_POINTS: usize = 100_000;
+
+/// The work done so far for one `outline` call, and the glyphs being
+/// expanded (to stop a glyph including itself).
+#[derive(Default)]
+struct Walk {
+    stack: Vec<u16>,
+    components: usize,
+    points: usize,
+    exhausted: bool,
+}
+
 const ARG_1_AND_2_ARE_WORDS: u16 = 0x0001;
 const ARGS_ARE_XY_VALUES: u16 = 0x0002;
 const WE_HAVE_A_SCALE: u16 = 0x0008;
@@ -218,6 +259,7 @@ fn parse_simple(reader: &mut Reader, num_contours: usize) -> ParseResult<Vec<Con
         return Ok(Vec::new());
     }
 
+    reader.expect_records(num_contours, 2)?;
     let mut ends: Vec<usize> = Vec::with_capacity(num_contours);
     for _ in 0..num_contours {
         let end = reader.u16()? as usize;
