@@ -4,7 +4,7 @@ An htmx-like layer: `hx-get` style attributes drive a fetch and a DOM swap.
 
 ## Where it sits
 
-Depends on these noonoo crates: `noonoo-dom`, `noonoo-events`, `noonoo-html`, `noonoo-net`. Used only by the `noonoo` facade, which re-exports it.
+Depends on these noonoo crates: `noonoo-dom`, `noonoo-events`, `noonoo-html`, `noonoo-net`, `noonoo-query`. Used only by the `noonoo` facade, which re-exports it.
 
 ## Usage
 

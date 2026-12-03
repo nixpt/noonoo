@@ -281,3 +281,198 @@ fn a_hover_change_restyles_the_nodes_it_moves_between() {
     cascade.restyle(&mut styles, &doc, press, &Default::default());
     assert_fresh(&doc, &cascade, &styles, press);
 }
+
+/// `:has()` looks at descendants and later siblings, so an edit's reach is
+/// no longer the subtree under its parent.
+#[test]
+fn with_has_an_edit_below_or_after_an_element_restyles_it() {
+    let mut doc = noonoo_html::parse(
+        r#"<!doctype html><body id="body"><div id="card"><p id="p"><b id="deep">b</b></p></div>
+        <h2 id="h">h</h2><p id="next">n</p><label id="label"><input id="field"></label></body>"#,
+    );
+    doc.take_changes();
+    let sheet = Stylesheet::parse(
+        "#card:has(.on) { color: red }
+         #h:has(+ .on) { color: green }
+         #card:has(i) { font-size: 30px }
+         #card:has(.on)::before { content: 'on' }
+         label:has(:focus) { color: purple }
+         label:not(:has(input)) { font-size: 20px }",
+    )
+    .unwrap();
+    let cascade = Cascade::new(&[sheet], Viewport::DEFAULT);
+    let none = Interaction::default();
+    let mut styles = cascade.compute(&doc, none);
+    let (card, deep, h, next) = (
+        id(&doc, "card"),
+        id(&doc, "deep"),
+        id(&doc, "h"),
+        id(&doc, "next"),
+    );
+
+    doc.mutate().set_attribute(deep, "class", "on").unwrap();
+    restyle(&mut doc, &cascade, &mut styles);
+    assert_eq!(styles.get(card).unwrap().color, Color::rgb(255, 0, 0));
+    assert_eq!(styles.generated().len(), 1);
+    assert_fresh(&doc, &cascade, &styles, none);
+
+    doc.mutate().set_attribute(next, "class", "on").unwrap();
+    restyle(&mut doc, &cascade, &mut styles);
+    assert_eq!(styles.get(h).unwrap().color, Color::rgb(0, 128, 0));
+    assert_fresh(&doc, &cascade, &styles, none);
+
+    let i = doc.create_element("i");
+    doc.mutate().append_child(deep, i).unwrap();
+    restyle(&mut doc, &cascade, &mut styles);
+    assert_eq!(styles.get(card).unwrap().font_size, 30.0);
+    assert_fresh(&doc, &cascade, &styles, none);
+
+    doc.mutate().remove_attribute(deep, "class").unwrap();
+    let (label, field) = (id(&doc, "label"), id(&doc, "field"));
+    restyle(&mut doc, &cascade, &mut styles);
+    assert_eq!(styles.get(card).unwrap().color, Color::rgb(0, 0, 0));
+    assert!(styles.generated().is_empty());
+    assert_fresh(&doc, &cascade, &styles, none);
+
+    let focus = Interaction {
+        focused: Some(field),
+        ..none
+    };
+    let changes = doc.take_changes();
+    cascade.restyle(&mut styles, &doc, focus, &changes);
+    assert_eq!(styles.get(label).unwrap().color, Color::rgb(128, 0, 128));
+    assert_fresh(&doc, &cascade, &styles, focus);
+
+    doc.mutate().remove(field).unwrap();
+    restyle(&mut doc, &cascade, &mut styles);
+    assert_eq!(styles.get(label).unwrap().font_size, 20.0);
+    assert_fresh(&doc, &cascade, &styles, none);
+}
+
+/// The only `:has()` is inside another function: an edit reaches as far.
+#[test]
+fn has_inside_not_or_is_restyles_as_far() {
+    for (css, size) in [
+        ("#card:not(:has(.on)) { font-size: 30px }", [30.0, 16.0]),
+        ("#card:is(:has(.on), i) { font-size: 30px }", [16.0, 30.0]),
+        (
+            "#card:not(:is(:has(.on))) { font-size: 30px }",
+            [30.0, 16.0],
+        ),
+        (":not(:has(.on)) > #p { font-size: 30px }", [16.0, 16.0]),
+    ] {
+        let mut doc = noonoo_html::parse(
+            r#"<!doctype html><body><div id="card"><p id="p"><b id="deep">b</b></p></div></body>"#,
+        );
+        doc.take_changes();
+        let sheet = Stylesheet::parse(css).unwrap();
+        let cascade = Cascade::new(&[sheet], Viewport::DEFAULT);
+        let none = Interaction::default();
+        let mut styles = cascade.compute(&doc, none);
+        let (card, deep) = (id(&doc, "card"), id(&doc, "deep"));
+        assert_eq!(styles.get(card).unwrap().font_size, size[0], "{css}");
+
+        doc.mutate().set_attribute(deep, "class", "on").unwrap();
+        restyle(&mut doc, &cascade, &mut styles);
+        assert_eq!(styles.get(card).unwrap().font_size, size[1], "{css}");
+        assert_fresh(&doc, &cascade, &styles, none);
+    }
+}
+
+/// A fresh compute and a restyle agree on these, so what they give counts.
+#[test]
+fn has_finds_the_hovered_focused_and_pressed() {
+    let doc = noonoo_html::parse(
+        r#"<!doctype html><body><p id="p"><b id="b">b</b><i id="i">i</i></p></body>"#,
+    );
+    let sheet = Stylesheet::parse(
+        "p:has(b:hover) { font-size: 20px } p:has(b:focus) { font-size: 30px }
+         p:has(b:active) { font-size: 40px }",
+    )
+    .unwrap();
+    let cascade = Cascade::new(&[sheet], Viewport::DEFAULT);
+    let (p, b, i) = (id(&doc, "p"), id(&doc, "b"), id(&doc, "i"));
+    let states = |node| {
+        let none = Interaction::default();
+        [
+            Interaction {
+                hovered: Some(node),
+                ..none
+            },
+            Interaction {
+                focused: Some(node),
+                ..none
+            },
+            Interaction {
+                active: Some(node),
+                ..none
+            },
+        ]
+    };
+    let mut styles = cascade.compute(&doc, Interaction::default());
+    for (on, off, size) in [(0, 1, 20.0), (1, 2, 30.0), (2, 0, 40.0)] {
+        for (state, size) in [(states(b)[on], size), (states(i)[off], 16.0)] {
+            cascade.restyle(&mut styles, &doc, state, &Default::default());
+            assert_eq!(styles.get(p).unwrap().font_size, size, "{state:?}");
+            assert_fresh(&doc, &cascade, &styles, state);
+        }
+    }
+}
+
+/// A stylesheet pass has a bounded amount of `:has()` work: past it, the
+/// rule stops matching and the pass still ends with every element styled.
+#[test]
+fn a_pass_with_a_costly_has_rule_is_cut_off_and_finishes() {
+    let n = 4000;
+    let html = format!("<!doctype html><body>{}", "<a><b></b></a>".repeat(n));
+    let doc = noonoo_html::parse(&html);
+    let sheet = Stylesheet::parse("a:has(~ a) { color: red } a { font-size: 30px }").unwrap();
+    let cascade = Cascade::new(&[sheet], Viewport::DEFAULT);
+    let styles = cascade.compute(&doc, Interaction::default());
+    let anchors = doc.get_elements_by_tag_name("a");
+    assert_eq!(anchors.len(), n);
+    let red = anchors
+        .iter()
+        .filter(|&&a| styles.get(a).unwrap().color == Color::rgb(255, 0, 0))
+        .count();
+    assert!(red > 0 && red < n - 1, "{red}");
+    // The rest of the rules still apply to every one.
+    assert!(
+        anchors
+            .iter()
+            .all(|&a| styles.get(a).unwrap().font_size == 30.0)
+    );
+}
+
+const BLUE: Color = Color::rgb(0, 0, 255);
+
+/// Once the pass has run out, a negated `:has()` must not turn the cut into
+/// a match, in a full pass or a restyle.
+#[test]
+fn a_cut_has_never_becomes_a_match_through_not_in_a_pass() {
+    let html = format!(
+        "<!doctype html><body>{}<p id=with><i></i></p>",
+        "<a><b></b></a>".repeat(4000)
+    );
+    let mut doc = noonoo_html::parse(&html);
+    doc.take_changes();
+    let sheet =
+        Stylesheet::parse("a:has(~ a) { color: red } p:not(:has(i)) { color: blue }").unwrap();
+    let cascade = Cascade::new(&[sheet], Viewport::DEFAULT);
+    let mut styles = cascade.compute(&doc, Interaction::default());
+    let p = id(&doc, "with");
+    assert_ne!(styles.get(p).unwrap().color, BLUE);
+    doc.mutate().set_attribute(p, "class", "x").unwrap();
+    restyle(&mut doc, &cascade, &mut styles);
+    assert_ne!(styles.get(p).unwrap().color, BLUE);
+}
+
+#[test]
+fn negated_has_still_styles_within_the_budget() {
+    let doc = noonoo_html::parse("<!doctype html><body><p id=with><i></i></p><p id=without></p>");
+    let sheet = Stylesheet::parse("p:not(:has(i)) { color: blue }").unwrap();
+    let cascade = Cascade::new(&[sheet], Viewport::DEFAULT);
+    let styles = cascade.compute(&doc, Interaction::default());
+    assert_ne!(styles.get(id(&doc, "with")).unwrap().color, BLUE);
+    assert_eq!(styles.get(id(&doc, "without")).unwrap().color, BLUE);
+}
