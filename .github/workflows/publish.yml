@@ -1,0 +1,95 @@
+name: Publish
+
+# Publishes the workspace crates to crates.io when a version tag is pushed,
+# using crates.io trusted publishing (OIDC): no API token is stored in the
+# repository. Each crate must list this repository, this workflow file
+# (publish.yml) and the `release` environment as a trusted publisher.
+#
+# Release steps: bump the version on a branch, merge it, then push an
+# annotated tag `vX.Y.Z` on the merge commit (main or release/X.Y).
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  publish:
+    name: publish to crates.io
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+
+      - name: Check every published crate has the tag's version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          wrong="$(cargo metadata --format-version 1 --no-deps \
+            | jq -r --arg v "$tag" \
+              '.packages[] | select(.publish != []) | select(.version != $v) | "\(.name) \(.version)"')"
+          if [ -n "$wrong" ]; then
+            echo "tag is $tag, but these crates are not:"
+            echo "$wrong"
+            exit 1
+          fi
+
+      - name: Check the tag is on main or a release branch
+        run: |
+          git branch -r --contains "$GITHUB_SHA" \
+            | grep -E '^\s*origin/(main|release/[0-9]+\.[0-9]+)$'
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+      - name: Dry run
+        run: cargo publish --workspace --locked --dry-run
+
+      # A rerun after a partial failure skips the crates already uploaded.
+      - name: Find crates already on crates.io at this version
+        id: skip
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          excludes=""
+          remaining=0
+          for name in $(cargo metadata --format-version 1 --no-deps \
+              | jq -r '.packages[] | select(.publish != []) | .name'); do
+            index="https://index.crates.io/${name:0:2}/${name:2:2}/${name}"
+            if curl -fsS "$index" 2>/dev/null \
+                | jq -e --arg v "$tag" 'select(.vers == $v)' >/dev/null; then
+              echo "already published: $name $tag"
+              excludes="$excludes --exclude $name"
+            else
+              remaining=$((remaining + 1))
+            fi
+          done
+          echo "excludes=$excludes" >> "$GITHUB_OUTPUT"
+          echo "remaining=$remaining" >> "$GITHUB_OUTPUT"
+
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        if: steps.skip.outputs.remaining != '0'
+        id: auth
+
+      # The dry run above verified this tree, so the upload skips the rebuild.
+      - name: Publish
+        if: steps.skip.outputs.remaining != '0'
+        run: cargo publish --workspace --locked --no-verify $EXCLUDES
+        env:
+          EXCLUDES: ${{ steps.skip.outputs.excludes }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
