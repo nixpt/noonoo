@@ -272,6 +272,11 @@ impl Value {
         matches!(self, Self::Function { name, .. } if is_gradient_name(name))
     }
 
+    /// Whether this is a `light-dark()` colour function.
+    pub fn is_light_dark(&self) -> bool {
+        matches!(self, Self::Function { name, .. } if name.eq_ignore_ascii_case("light-dark"))
+    }
+
     /// Whether this is a `calc()` function.
     pub fn is_calc(&self) -> bool {
         matches!(self, Self::Function { name, .. } if name.eq_ignore_ascii_case("calc"))

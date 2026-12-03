@@ -34,6 +34,9 @@ pub struct Engine {
     style_elements: Vec<NodeId>,
     /// The stylesheets prepared for [`Engine::restyle`], once it has run.
     cascade: Option<Cascade>,
+    /// Whether the host prefers a dark colour scheme (see
+    /// [`Engine::set_prefers_dark`]).
+    prefers_dark: bool,
     /// Subresources: the loader, what was asked of it, and what arrived.
     resources: resources::Resources,
 }
@@ -52,6 +55,7 @@ impl Engine {
             stylesheets: Vec::new(),
             style_elements: Vec::new(),
             cascade: None,
+            prefers_dark: false,
             resources: resources::Resources::default(),
         }
     }
@@ -116,7 +120,8 @@ impl Engine {
                 cascade.restyle(styles, &self.dom, interaction, &changes)
             }
             _ => {
-                let cascade = Cascade::new(&self.stylesheets, viewport);
+                let cascade =
+                    Cascade::new(&self.stylesheets, viewport).with_prefers_dark(self.prefers_dark);
                 *styles = cascade.compute(&self.dom, interaction);
                 self.cascade = Some(cascade);
                 self.dom.elements().len()
@@ -185,15 +190,15 @@ impl Engine {
         viewport: noonoo_geometry::Size,
         interaction: noonoo_style::Interaction,
     ) -> noonoo_style::Styles {
-        noonoo_style::compute_interactive(
-            &self.dom,
+        Cascade::new(
             &self.stylesheets,
-            noonoo_style::Viewport {
+            Viewport {
                 width: viewport.width,
                 height: viewport.height,
             },
-            interaction,
         )
+        .with_prefers_dark(self.prefers_dark)
+        .compute(&self.dom, interaction)
     }
 
     /// Lay the document out for a viewport, using the given text shaper.
@@ -204,6 +209,39 @@ impl Engine {
     ) -> noonoo_layout::LayoutTree {
         let styles = self.compute_styles_for(viewport);
         noonoo_layout::layout_with_images(&self.dom, &styles, viewport, shaper, self.images())
+    }
+
+    /// Whether the host prefers a dark colour scheme (default: light). It
+    /// decides `light-dark()` for an element whose `color-scheme` lists both
+    /// `light` and `dark`; a page that sets no `color-scheme` stays light.
+    /// Takes effect at the next restyle.
+    pub fn set_prefers_dark(&mut self, prefers_dark: bool) {
+        self.prefers_dark = prefers_dark;
+        self.cascade = None;
+    }
+
+    /// The canvas background for `styles`: the root element's background
+    /// colour or, when that is transparent, the body's (CSS Backgrounds 3,
+    /// section 2.11.2). `None` when neither paints.
+    pub fn canvas(&self, styles: &noonoo_style::Styles) -> Option<noonoo_paint::Canvas> {
+        let root = *self.dom.get_elements_by_tag_name("html").first()?;
+        let painted = |node: NodeId| {
+            let color = styles.get(node)?.background_color;
+            (color.a > 0).then_some(noonoo_paint::Canvas {
+                color,
+                source: node,
+            })
+        };
+        painted(root).or_else(|| {
+            let body = self
+                .dom
+                .tree()
+                .children(root)
+                .iter()
+                .copied()
+                .find(|&child| self.dom.element(child).is_some_and(|e| e.name == "body"))?;
+            painted(body)
+        })
     }
 
     /// Lay out and paint the document, returning the render command stream.
@@ -228,7 +266,7 @@ impl Engine {
         let styles = self.compute_styles_for(viewport);
         let layout =
             noonoo_layout::layout_with_images(&self.dom, &styles, viewport, shaper, self.images());
-        noonoo_paint::paint_with(&styles, &layout, glyphs)
+        noonoo_paint::paint_canvas(&styles, &layout, glyphs, self.canvas(&styles))
     }
 
     /// Consume the engine and return its document.
