@@ -330,3 +330,80 @@ fn a_huge_bitmap_subtable_count_does_not_drive_a_loop() {
     assert!(font.color_bitmap(1).is_none());
     assert!(start.elapsed() < Duration::from_millis(250));
 }
+
+/// A `cmap` table with `records` encoding records that all name one
+/// format 12 subtable of `groups` groups.
+fn shared_cmap(records: usize, groups: usize) -> Vec<u8> {
+    let mut t = Vec::new();
+    u16b(&mut t, 0);
+    u16b(&mut t, records as u16);
+    let sub_at = 4 + 8 * records;
+    for _ in 0..records {
+        u16b(&mut t, 3);
+        u16b(&mut t, 10);
+        u32b(&mut t, sub_at as u32);
+    }
+    u16b(&mut t, 12);
+    u16b(&mut t, 0);
+    u32b(&mut t, (16 + 12 * groups) as u32);
+    u32b(&mut t, 0);
+    u32b(&mut t, groups as u32);
+    for i in 0..groups as u32 {
+        u32b(&mut t, 0x100 + i * 2);
+        u32b(&mut t, 0x100 + i * 2);
+        u32b(&mut t, 1);
+    }
+    t
+}
+
+/// A `CBLC` table whose `strikes` records all name one index array of
+/// `entries` entries, none of which holds the glyph asked for.
+fn shared_cblc(strikes: usize, entries: usize) -> Vec<u8> {
+    let mut t = Vec::new();
+    u32b(&mut t, 0x0003_0000);
+    u32b(&mut t, strikes as u32);
+    let array_at = 8 + 48 * strikes;
+    for _ in 0..strikes {
+        let mut record = vec![0u8; 48];
+        record[0..4].copy_from_slice(&(array_at as u32).to_be_bytes());
+        record[8..12].copy_from_slice(&(entries as u32).to_be_bytes());
+        record[45] = 16;
+        t.extend_from_slice(&record);
+    }
+    for _ in 0..entries {
+        u16b(&mut t, 5);
+        u16b(&mut t, 6);
+        u32b(&mut t, 0);
+    }
+    t
+}
+
+#[test]
+fn records_that_share_a_cmap_subtable_cost_one_parse() {
+    let font = font_with_extra(vec![(*b"cmap", shared_cmap(1500, 100_000))]);
+    let start = Instant::now();
+    let parsed = Font::parse(&font).unwrap();
+    assert!(
+        start.elapsed() < Duration::from_millis(250),
+        "{:?}",
+        start.elapsed()
+    );
+    // The shared subtable is still read.
+    assert_eq!(parsed.glyph_for_char('\u{100}'), Some(1));
+}
+
+#[test]
+fn records_that_share_an_index_array_are_cut_off() {
+    let font = font_with_extra(vec![
+        (*b"CBLC", shared_cblc(1500, 100_000)),
+        (*b"CBDT", vec![0, 3, 0, 0]),
+    ]);
+    let font = Font::parse(&font).unwrap();
+    let start = Instant::now();
+    assert!(font.color_bitmap(1).is_none());
+    assert!(
+        start.elapsed() < Duration::from_millis(250),
+        "{:?}",
+        start.elapsed()
+    );
+}
