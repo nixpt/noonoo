@@ -65,7 +65,7 @@ pub fn parse(source: &str) -> ParseResult<Document> {
                 .ok_or_else(|| ParseError::new(pos, "stray end tag"))?;
             let matches = document
                 .element(parent)
-                .is_some_and(|element| element.name == name);
+                .is_some_and(|element| element.name.eq_ignore_ascii_case(name));
             if !matches {
                 return Err(ParseError::new(
                     pos,
@@ -258,6 +258,15 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An end tag closes an element whose name the DOM folded or adjusted
+    /// (`clipPath`, `linearGradient`).
+    #[test]
+    fn an_end_tag_matches_a_camel_case_svg_element() {
+        let doc = parse(r#"<svg><defs><clipPath id="a"><rect/></clipPath></defs></svg>"#);
+        assert!(doc.is_ok());
+        assert!(parse("<a><b></c></a>").is_err());
+    }
 
     /// Without namespace resolution, an `<svg>` and what it holds are SVG:
     /// their attribute names keep their case, as XML's always would.
