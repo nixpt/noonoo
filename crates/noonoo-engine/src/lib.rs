@@ -121,7 +121,7 @@ impl Engine {
             }
             _ => {
                 let cascade =
-                    Cascade::new(&self.stylesheets, viewport).with_prefers_dark(self.prefers_dark);
+                    Cascade::with_preferences(&self.stylesheets, viewport, self.prefers_dark);
                 *styles = cascade.compute(&self.dom, interaction);
                 self.cascade = Some(cascade);
                 self.dom.elements().len()
@@ -190,14 +190,14 @@ impl Engine {
         viewport: noonoo_geometry::Size,
         interaction: noonoo_style::Interaction,
     ) -> noonoo_style::Styles {
-        Cascade::new(
+        Cascade::with_preferences(
             &self.stylesheets,
             Viewport {
                 width: viewport.width,
                 height: viewport.height,
             },
+            self.prefers_dark,
         )
-        .with_prefers_dark(self.prefers_dark)
         .compute(&self.dom, interaction)
     }
 
@@ -213,8 +213,9 @@ impl Engine {
 
     /// Whether the host prefers a dark colour scheme (default: light). It
     /// decides `light-dark()` for an element whose `color-scheme` lists both
-    /// `light` and `dark`; a page that sets no `color-scheme` stays light.
-    /// Takes effect at the next restyle.
+    /// `light` and `dark` (a page that sets no `color-scheme` stays light),
+    /// and `@media (prefers-color-scheme)`. Takes effect at the next
+    /// restyle.
     pub fn set_prefers_dark(&mut self, prefers_dark: bool) {
         self.prefers_dark = prefers_dark;
         self.cascade = None;
