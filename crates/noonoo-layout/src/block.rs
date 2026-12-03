@@ -558,7 +558,10 @@ impl InlineWalk {
             // An empty element still marks its place: with edges they take
             // room on the line; without, it's a phantom (CSS 2 §9.4.2).
             let edges = InlineEdges::of(ctx, element, width);
-            let phantom = edges.start() + edges.end() == 0.0;
+            // Preserved white space inside it is content: it has a box.
+            let holds_space =
+                self.spaced && !self.kept.is_empty() && self.space_opening >= self.opening;
+            let phantom = edges.start() + edges.end() == 0.0 && !holds_space;
             // An element split around a block isn't empty, only this run
             // of it: it marks nothing here. Its own children decide (blank
             // text, inline elements); a nested inline's exit judges its
@@ -633,7 +636,9 @@ impl InlineWalk {
             .iter()
             .map(|&element| InlineEdges::of(ctx, element, width).start())
             .sum();
-        if self.spaced && item.preserved.is_none() {
+        // Preserved white space falls among the edges the same way: an
+        // element holding it spans it (`pre` text in a span).
+        if self.spaced {
             item.straddle = Straddle {
                 opens: self.space_opening.min(self.opening),
                 closes: self.closed_since_space,
@@ -1124,7 +1129,9 @@ pub(crate) fn layout_inline_run(
                 // the item lands in the same place either way.
                 cursor_x += gap + item.lead;
                 at.push(cursor_x);
-                gaps.push(gap);
+                // The indentation a source line keeps sits inside an
+                // element that opens at it.
+                gaps.push(if position == 0 { leading } else { gap });
                 cursor_x += item.width + item.trail;
             }
 

@@ -1385,6 +1385,33 @@ mod tests {
         assert_eq!(red, [Rect::new(0.0, 0.0, 24.0, 19.2)]);
     }
 
+    /// A terminal-style line: the background of an inline element covers the
+    /// preserved spaces it holds (a block cursor, a highlighted indent), and
+    /// an element holding only a space still paints.
+    #[test]
+    fn an_inline_background_covers_the_preserved_spaces_it_holds() {
+        let red = |html: &str| -> Vec<Rect> {
+            render(
+                html,
+                "p { margin: 0; white-space: pre } span { background-color: #ff0000 }",
+            )
+            .commands()
+            .iter()
+            .filter_map(|c| match c {
+                Command::FillRect { rect, color, .. } if *color == Color::rgb(255, 0, 0) => {
+                    Some(*rect)
+                }
+                _ => None,
+            })
+            .collect()
+        };
+        let cursor = red("<p>x<span> </span></p>");
+        assert_eq!(cursor.len(), 1, "{cursor:?}");
+        assert_eq!(cursor[0].width, 8.0);
+        let both = red("<p><span> a </span>z</p>");
+        assert_eq!(both, [Rect::new(0.0, 0.0, 24.0, 19.2)]);
+    }
+
     #[test]
     fn a_split_inline_paints_nothing_beside_its_block() {
         let list = render(
