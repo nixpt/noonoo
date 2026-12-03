@@ -97,14 +97,22 @@ impl Format12 {
     }
 }
 
+/// The most encoding records examined: records may share subtables, so the
+/// work is bounded by this, not by the record count in the file.
+const MAX_RECORDS: u16 = 64;
+
 /// Parse the `cmap` table at `offset`, returning the best subtable.
+///
+/// A subtable is parsed only if its record could beat the best so far, and
+/// an offset that failed to parse is not tried again.
 pub(crate) fn parse(data: &[u8], offset: usize) -> ParseResult<Option<Cmap>> {
     let mut reader = Reader::new(data);
     reader.seek(offset);
     let _version = reader.u16()?;
-    let count = reader.u16()?;
+    let count = reader.u16()?.min(MAX_RECORDS);
 
     let mut best: Option<(u32, Cmap)> = None;
+    let mut failed: Vec<usize> = Vec::new();
     for _ in 0..count {
         let platform = reader.u16()?;
         let encoding = reader.u16()?;
@@ -128,18 +136,18 @@ pub(crate) fn parse(data: &[u8], offset: usize) -> ParseResult<Option<Cmap>> {
             continue;
         }
         let score = platform_score * 2 + u32::from(format == 12);
+        if best.as_ref().is_some_and(|(best, _)| score <= *best) || failed.contains(&sub_at) {
+            continue;
+        }
 
         let parsed = match format {
             4 => parse_format4(data, sub_at).ok().map(Cmap::Format4),
             12 => parse_format12(data, sub_at).ok().map(Cmap::Format12),
             _ => None,
         };
-        if let Some(cmap) = parsed
-            && best
-                .as_ref()
-                .is_none_or(|(best_score, _)| score > *best_score)
-        {
-            best = Some((score, cmap));
+        match parsed {
+            Some(cmap) => best = Some((score, cmap)),
+            None => failed.push(sub_at),
         }
     }
 
