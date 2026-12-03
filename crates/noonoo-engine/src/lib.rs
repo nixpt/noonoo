@@ -24,7 +24,10 @@ use noonoo_css::Stylesheet;
 use noonoo_dom::{Change, Changes, Document, NodeData, NodeId};
 use noonoo_style::{Cascade, Interaction, Styles, Viewport};
 
+mod fonts;
 mod resources;
+
+pub use fonts::{FontData, LoadedFont};
 mod sheets;
 
 /// A page: a DOM document, its stylesheets, and (later) its resolved layout.

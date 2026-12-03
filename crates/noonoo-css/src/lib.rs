@@ -180,10 +180,66 @@ pub struct FontFace {
     pub family: String,
     /// The `src` URLs, in preference order.
     pub src: Vec<String>,
+    /// The `src` entries (`url()` with its `format()` hint, `local()`), in
+    /// preference order.
+    pub sources: Vec<FontSource>,
     /// The `font-weight` (default `400`).
     pub weight: u16,
     /// Whether `font-style: italic`.
     pub italic: bool,
+}
+
+/// One `src` entry of a `@font-face`.
+#[derive(Clone, PartialEq, Debug)]
+pub enum FontSource {
+    /// `url(...)`, with the first `format()` hint (lower case) if any.
+    Url {
+        /// The URL as written.
+        url: String,
+        /// The `format()` hint, e.g. `truetype` or `woff2`.
+        format: Option<String>,
+    },
+    /// `local(name)`: a face the host already has.
+    Local(String),
+}
+
+fn font_sources(values: &[Value]) -> Vec<FontSource> {
+    let mut out = Vec::new();
+    for entry in values.split(|value| matches!(value, Value::Comma)) {
+        let mut url = None;
+        let mut format = None;
+        let mut local = None;
+        for value in entry {
+            match value {
+                Value::Url(u) => url = Some(u.clone()),
+                Value::Function { name, args } if name.eq_ignore_ascii_case("format") => {
+                    format = args.iter().find_map(|a| match a {
+                        Value::Str(s) | Value::Keyword(s) => Some(s.to_ascii_lowercase()),
+                        _ => None,
+                    });
+                }
+                Value::Function { name, args } if name.eq_ignore_ascii_case("local") => {
+                    let words: Vec<&str> = args
+                        .iter()
+                        .filter_map(|a| match a {
+                            Value::Str(s) | Value::Keyword(s) => Some(s.as_str()),
+                            _ => None,
+                        })
+                        .collect();
+                    if !words.is_empty() {
+                        local = Some(words.join(" "));
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let Some(url) = url {
+            out.push(FontSource::Url { url, format });
+        } else if let Some(name) = local {
+            out.push(FontSource::Local(name));
+        }
+    }
+    out
 }
 
 impl FontFace {
@@ -192,6 +248,7 @@ impl FontFace {
     pub fn parse_block(block: &str) -> Option<FontFace> {
         let mut family = String::new();
         let mut src = Vec::new();
+        let mut sources = Vec::new();
         let mut weight = 400;
         let mut italic = false;
         for declaration in parse_declarations(block) {
@@ -201,7 +258,10 @@ impl FontFace {
             };
             match declaration.name.to_ascii_lowercase().as_str() {
                 "font-family" => family = family_name(&values).unwrap_or_default(),
-                "src" => src.extend(values.iter().filter_map(Value::as_url).map(str::to_owned)),
+                "src" => {
+                    src.extend(values.iter().filter_map(Value::as_url).map(str::to_owned));
+                    sources.extend(font_sources(&values));
+                }
                 "font-weight" => {
                     if let Some(weight_value) = parse_weight(&values) {
                         weight = weight_value;
@@ -221,6 +281,7 @@ impl FontFace {
         (!family.is_empty()).then_some(FontFace {
             family,
             src,
+            sources,
             weight,
             italic,
         })
