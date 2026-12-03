@@ -1,6 +1,6 @@
 [package]
 name = "noonoo-winit"
-version = "0.20.1"
+version = "0.20.2"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/nixpt/noonoo"
@@ -12,24 +12,24 @@ description = "Opt-in: run a noonoo-shell Host in a winit window (GPU + input)."
 # the window + GPU stack, which the engine's default build and lockfile must
 # not pay for.
 [dependencies]
-noonoo-dom = { path = "../../crates/noonoo-dom", version = "0.20.1" }
-noonoo-shell = { path = "../../crates/noonoo-shell", version = "0.20.1" }
-noonoo-style = { path = "../../crates/noonoo-style", version = "0.20.1" }
-noonoo-vello = { path = "../noonoo-vello", version = "0.20.1" }
-noonoo-events = { path = "../../crates/noonoo-events", version = "0.20.1" }
-noonoo-geometry = { path = "../../crates/noonoo-geometry", version = "0.20.1" }
-noonoo-text = { path = "../../crates/noonoo-text", version = "0.20.1" }
-noonoo-ttf = { path = "../../crates/noonoo-ttf", version = "0.20.1" }
-noonoo-paint = { path = "../../crates/noonoo-paint", version = "0.20.1" }
+noonoo-dom = { path = "../../crates/noonoo-dom", version = "0.20.2" }
+noonoo-shell = { path = "../../crates/noonoo-shell", version = "0.20.2" }
+noonoo-style = { path = "../../crates/noonoo-style", version = "0.20.2" }
+noonoo-vello = { path = "../noonoo-vello", version = "0.20.2" }
+noonoo-events = { path = "../../crates/noonoo-events", version = "0.20.2" }
+noonoo-geometry = { path = "../../crates/noonoo-geometry", version = "0.20.2" }
+noonoo-text = { path = "../../crates/noonoo-text", version = "0.20.2" }
+noonoo-ttf = { path = "../../crates/noonoo-ttf", version = "0.20.2" }
+noonoo-paint = { path = "../../crates/noonoo-paint", version = "0.20.2" }
 vello = { version = "0.7", default-features = false, features = ["wgpu"] }
 wgpu = "27"
 winit = "=0.31.0-beta.2"
 pollster = "0.4"
 
 [dev-dependencies]
-noonoo-engine = { path = "../../crates/noonoo-engine", version = "0.20.1" }
-noonoo-net = { path = "../../crates/noonoo-net", version = "0.20.1" }
-noonoo-html = { path = "../../crates/noonoo-html", version = "0.20.1" }
+noonoo-engine = { path = "../../crates/noonoo-engine", version = "0.20.2" }
+noonoo-net = { path = "../../crates/noonoo-net", version = "0.20.2" }
+noonoo-html = { path = "../../crates/noonoo-html", version = "0.20.2" }
 
 # Linux accessibility (AT-SPI). The tree and the AccessKit projection are
 # portable; only the platform adapter is target-specific, and it stays out of
@@ -37,5 +37,5 @@ noonoo-html = { path = "../../crates/noonoo-html", version = "0.20.1" }
 [target.'cfg(target_os = "linux")'.dependencies]
 accesskit = "0.24"
 accesskit_unix = "0.20"
-noonoo-a11y = { path = "../../crates/noonoo-a11y", version = "0.20.1" }
-noonoo-accesskit = { path = "../noonoo-accesskit", version = "0.20.1" }
+noonoo-a11y = { path = "../../crates/noonoo-a11y", version = "0.20.2" }
+noonoo-accesskit = { path = "../noonoo-accesskit", version = "0.20.2" }

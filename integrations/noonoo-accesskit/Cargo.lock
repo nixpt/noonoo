@@ -13,7 +13,7 @@ dependencies = [
 
 [[package]]
 name = "noonoo-a11y"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "noonoo-dom",
  "noonoo-geometry",
@@ -23,7 +23,7 @@ dependencies = [
 
 [[package]]
 name = "noonoo-accesskit"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "accesskit",
  "noonoo-a11y",
@@ -36,22 +36,22 @@ dependencies = [
 
 [[package]]
 name = "noonoo-css"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "noonoo-parse",
 ]
 
 [[package]]
 name = "noonoo-dom"
-version = "0.20.1"
+version = "0.20.2"
 
 [[package]]
 name = "noonoo-geometry"
-version = "0.20.1"
+version = "0.20.2"
 
 [[package]]
 name = "noonoo-html"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "noonoo-dom",
  "noonoo-parse",
@@ -59,7 +59,7 @@ dependencies = [
 
 [[package]]
 name = "noonoo-layout"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "noonoo-css",
  "noonoo-dom",
@@ -70,11 +70,11 @@ dependencies = [
 
 [[package]]
 name = "noonoo-parse"
-version = "0.20.1"
+version = "0.20.2"
 
 [[package]]
 name = "noonoo-query"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "noonoo-dom",
  "noonoo-parse",
@@ -83,7 +83,7 @@ dependencies = [
 
 [[package]]
 name = "noonoo-selectors"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "noonoo-css",
  "noonoo-parse",
@@ -91,7 +91,7 @@ dependencies = [
 
 [[package]]
 name = "noonoo-style"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "noonoo-css",
  "noonoo-dom",
@@ -102,18 +102,10 @@ dependencies = [
 
 [[package]]
 name = "noonoo-text"
-version = "0.20.1"
+version = "0.20.2"
 
 [[package]]
 name = "uuid"
 version = "1.29.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a06f08a856b009bc7bbaf7d3e79808595d032dd19074c0c2ef26e49e03e6bdc"
-
-[[patch.unused]]
-name = "noonoo-paint"
-version = "0.20.1"
-
-[[patch.unused]]
-name = "noonoo-ttf"
-version = "0.20.1"
