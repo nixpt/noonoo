@@ -563,7 +563,7 @@ fn legacy_color(value: &str) -> Option<String> {
             *c = '0';
         }
     }
-    while digits.is_empty() || digits.len() % 3 != 0 {
+    while digits.is_empty() || !digits.len().is_multiple_of(3) {
         digits.push('0');
     }
     let mut length = digits.len() / 3;
