@@ -122,3 +122,49 @@ fn a_body_image_with_a_root_colour_still_uses_the_root_colour() {
     let styles = engine.compute_styles_for(VIEWPORT);
     assert_eq!(engine.canvas(&styles).unwrap().color.r, 0x11);
 }
+
+fn canvas_red(css: &str) -> Option<u8> {
+    let html = format!("<!DOCTYPE html><style>{css}</style><p>x</p>");
+    let engine = Engine::from_html(&html);
+    let styles = engine.compute_styles_for(VIEWPORT);
+    engine.canvas(&styles).map(|canvas| canvas.color.r)
+}
+
+#[test]
+fn a_root_url_image_blocks_the_body_colour_even_when_it_never_loads() {
+    // No loader is set, so the image cannot load; the computed value still
+    // is not `none`.
+    for root in [
+        "html { background: url(missing.png) }",
+        "html { background-image: url(missing.png) }",
+        "html { background: url(missing.png) no-repeat }",
+    ] {
+        assert_eq!(
+            canvas_red(&format!("{root} body {{ background: #222222 }}")),
+            None,
+            "{root}"
+        );
+    }
+}
+
+#[test]
+fn a_root_url_image_with_a_colour_still_paints_the_root_colour() {
+    assert_eq!(
+        canvas_red("html { background: #111111 url(x.png) } body { background: #222222 }"),
+        Some(0x11)
+    );
+}
+
+#[test]
+fn an_explicit_none_on_the_root_lets_the_body_colour_propagate() {
+    for root in [
+        "html { background-image: none }",
+        "html { background: none }",
+    ] {
+        assert_eq!(
+            canvas_red(&format!("{root} body {{ background: #222222 }}")),
+            Some(0x22),
+            "{root}"
+        );
+    }
+}

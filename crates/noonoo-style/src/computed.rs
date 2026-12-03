@@ -760,6 +760,10 @@ pub struct ComputedStyle {
     pub background_color: Color,
     /// `background-image`, when it is a gradient.
     pub background_image: Option<Gradient>,
+    /// The `url()` of a `background-image`, as written (resolved against its
+    /// sheet when fetched through the engine). Not painted yet; it makes the
+    /// computed `background-image` something other than `none`.
+    pub background_url: Option<String>,
     /// `font-size`, in pixels.
     pub font_size: f32,
     /// `font-weight`.
@@ -870,6 +874,7 @@ impl Default for ComputedStyle {
             dark_scheme: false,
             background_color: Color::TRANSPARENT,
             background_image: None,
+            background_url: None,
             font_size: 16.0,
             font_weight: 400,
             font_style: FontStyle::Normal,

@@ -235,7 +235,9 @@ impl Engine {
         };
         // The body's background propagates only when the root has neither a
         // colour nor an image; a root image paints as the root's own.
-        let root_image = styles.get(root)?.background_image.is_some();
+        let root_style = styles.get(root)?;
+        let root_image =
+            root_style.background_image.is_some() || root_style.background_url.is_some();
         painted(root).or_else(|| {
             if root_image {
                 return None;
