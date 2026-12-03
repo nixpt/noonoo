@@ -275,3 +275,7 @@ pub fn query_selector_all_in(
         matching_under(doc, root, &selectors).collect()
     }))
 }
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;

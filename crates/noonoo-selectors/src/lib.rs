@@ -276,3 +276,7 @@ mod relative;
 mod tests;
 
 pub use budget::{DEFAULT_MATCH_STEPS, with_match_budget};
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;
