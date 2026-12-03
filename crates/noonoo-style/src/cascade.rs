@@ -23,6 +23,7 @@ use noonoo_selectors::{MatchContext, SelectorList};
 use crate::Viewport;
 use crate::apply::{apply, resolve_font_size};
 use crate::computed::*;
+use crate::media::Env;
 use crate::rule_index::RuleIndex;
 use crate::ua::{QUIRKS_STYLESHEET, UA_STYLESHEET};
 use crate::vars::{self, CustomProperties};
@@ -104,7 +105,7 @@ fn computed_values(
 /// `@media` rule whose prelude matches the viewport expands in place, so its
 /// rules keep their source order in the cascade; a prelude that doesn't
 /// match (or a malformed block) contributes nothing.
-fn collect_rules(stylesheets: &[Stylesheet], viewport: &Viewport) -> Vec<Rule> {
+fn collect_rules(stylesheets: &[Stylesheet], viewport: &Env) -> Vec<Rule> {
     let mut rules = Vec::new();
     let mut order = 0u32;
     let ua = Stylesheet::parse(UA_STYLESHEET).unwrap_or_default();
@@ -124,7 +125,7 @@ fn collect_rules(stylesheets: &[Stylesheet], viewport: &Viewport) -> Vec<Rule> {
 fn push_sheet(
     sheet: &Stylesheet,
     origin: Origin,
-    viewport: &Viewport,
+    viewport: &Env,
     rules: &mut Vec<Rule>,
     order: &mut u32,
 ) {
@@ -139,7 +140,7 @@ fn push_sheet(
         } = rule
             && name.eq_ignore_ascii_case("media")
         {
-            if crate::media::matches(prelude, viewport)
+            if crate::media::matches_in(prelude, viewport)
                 && let Some(block) = block
                 && let Ok(inner) = Stylesheet::parse(block)
             {
@@ -722,24 +723,27 @@ static NEXT_CASCADE: AtomicU64 = AtomicU64::new(1);
 impl Cascade {
     /// Prepare `stylesheets`, after the user-agent sheet, for `viewport`.
     pub fn new(stylesheets: &[Stylesheet], viewport: Viewport) -> Self {
-        let rules = collect_rules(stylesheets, &viewport);
+        Self::with_preferences(stylesheets, viewport, false)
+    }
+
+    /// Like [`Cascade::new`], for a host that prefers a dark colour scheme
+    /// (`prefers_dark`; `new` is light). One preference serves both
+    /// `@media (prefers-color-scheme)` and `light-dark()` (for an element
+    /// whose `color-scheme` lists both `light` and `dark`).
+    pub fn with_preferences(
+        stylesheets: &[Stylesheet],
+        viewport: Viewport,
+        prefers_dark: bool,
+    ) -> Self {
+        let rules = collect_rules(stylesheets, &Env::new(viewport, prefers_dark));
         let index = RuleIndex::new(rules.iter().map(|rule| &rule.selector));
         Self {
             rules,
             index,
             viewport,
-            prefers_dark: false,
+            prefers_dark,
             id: NEXT_CASCADE.fetch_add(1, Ordering::Relaxed),
         }
-    }
-
-    /// Whether the host prefers a dark colour scheme (default: light). It
-    /// decides `light-dark()` for an element whose `color-scheme` lists both
-    /// `light` and `dark`. A host that follows the system setting passes it
-    /// here; `@media (prefers-color-scheme)` still answers `light`.
-    pub fn with_prefers_dark(mut self, prefers_dark: bool) -> Self {
-        self.prefers_dark = prefers_dark;
-        self
     }
 
     /// The viewport `@media` rules and viewport units were settled for.

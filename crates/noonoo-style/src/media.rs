@@ -21,7 +21,7 @@
 //!   level 4 range syntax (`(width >= 600px)`, `(400px <= width < 800px)`);
 //! - discrete features, answered for a desktop window whose host states no
 //!   preferences: `orientation`, `hover`/`any-hover: hover`,
-//!   `pointer`/`any-pointer: fine`, `prefers-color-scheme: light`, and
+//!   `pointer`/`any-pointer: fine`, `prefers-color-scheme` (light unless the host prefers dark), and
 //!   `no-preference` for `prefers-reduced-motion`, `-contrast` and
 //!   `-reduced-transparency`;
 //! - an unrecognised feature or value is a failed expression, which fails
@@ -35,18 +35,47 @@
 use crate::Viewport;
 
 /// Whether a `@media` (or `@import`-style) prelude matches `viewport`.
+#[cfg(test)]
 pub(crate) fn matches(prelude: &str, viewport: &Viewport) -> bool {
+    matches_in(prelude, &Env::new(*viewport, false))
+}
+
+/// The environment a media query is evaluated in: the viewport and the
+/// host's colour-scheme preference, the one `light-dark()` reads.
+pub(crate) struct Env {
+    viewport: Viewport,
+    prefers_dark: bool,
+}
+
+impl Env {
+    pub(crate) fn new(viewport: Viewport, prefers_dark: bool) -> Self {
+        Self {
+            viewport,
+            prefers_dark,
+        }
+    }
+}
+
+impl std::ops::Deref for Env {
+    type Target = Viewport;
+    fn deref(&self) -> &Viewport {
+        &self.viewport
+    }
+}
+
+/// Whether a prelude matches in `env`.
+pub(crate) fn matches_in(prelude: &str, env: &Env) -> bool {
     // A prelude with no condition is `(all)`.
     if prelude.trim().is_empty() {
         return true;
     }
     prelude
         .split(',')
-        .any(|alternative| alternative_matches(alternative, viewport))
+        .any(|alternative| alternative_matches(alternative, env))
 }
 
 /// One comma-separated alternative, combining its expressions with `and`.
-fn alternative_matches(text: &str, viewport: &Viewport) -> bool {
+fn alternative_matches(text: &str, viewport: &Env) -> bool {
     let mut rest = text.trim();
     let mut negated = false;
     loop {
@@ -110,7 +139,7 @@ fn find_and(text: &str) -> Option<usize> {
 }
 
 /// The first expression of an alternative may be a media type.
-fn type_or_feature(text: &str, viewport: &Viewport) -> bool {
+fn type_or_feature(text: &str, viewport: &Env) -> bool {
     let lower = text.to_ascii_lowercase();
     match lower.as_str() {
         "screen" | "all" | "(screen)" | "(all)" => true,
@@ -123,7 +152,7 @@ fn type_or_feature(text: &str, viewport: &Viewport) -> bool {
 
 /// One feature expression: `(feature)`, `(feature: value)`, or a range
 /// such as `(width >= 600px)` or `(400px <= width < 800px)`.
-fn feature(text: &str, viewport: &Viewport) -> bool {
+fn feature(text: &str, viewport: &Env) -> bool {
     let trimmed = text.trim();
     let Some(inner) = trimmed
         .strip_prefix('(')
@@ -146,12 +175,14 @@ fn feature(text: &str, viewport: &Viewport) -> bool {
 
 /// The answers to the discrete features, for a desktop window whose host
 /// states no preferences.
-fn discrete(name: &str, viewport: &Viewport) -> Option<&'static str> {
+fn discrete(name: &str, env: &Env) -> Option<&'static str> {
+    let viewport = &env.viewport;
     Some(match name {
         "orientation" if viewport.height >= viewport.width => "portrait",
         "orientation" => "landscape",
         "hover" | "any-hover" => "hover",
         "pointer" | "any-pointer" => "fine",
+        "prefers-color-scheme" if env.prefers_dark => "dark",
         "prefers-color-scheme" => "light",
         "prefers-reduced-motion" | "prefers-reduced-transparency" | "prefers-contrast" => {
             "no-preference"
@@ -162,7 +193,7 @@ fn discrete(name: &str, viewport: &Viewport) -> Option<&'static str> {
 
 /// A range feature's value: pixels for sizes, width over height for
 /// `aspect-ratio`, dots per pixel for resolutions.
-fn actual(name: &str, viewport: &Viewport) -> Option<f32> {
+fn actual(name: &str, viewport: &Env) -> Option<f32> {
     match name {
         "width" => Some(viewport.width),
         "height" => Some(viewport.height),
@@ -174,7 +205,7 @@ fn actual(name: &str, viewport: &Viewport) -> Option<f32> {
 }
 
 /// `(feature)` alone: true when the feature isn't zero or `none`.
-fn boolean(name: &str, viewport: &Viewport) -> bool {
+fn boolean(name: &str, viewport: &Env) -> bool {
     if let Some(value) = discrete(name, viewport) {
         return value != "none" && value != "no-preference";
     }
@@ -182,7 +213,7 @@ fn boolean(name: &str, viewport: &Viewport) -> bool {
 }
 
 /// `(feature: value)`, `(min-feature: value)` or `(max-feature: value)`.
-fn plain(name: &str, value: &str, viewport: &Viewport) -> bool {
+fn plain(name: &str, value: &str, viewport: &Env) -> bool {
     if let Some(answer) = discrete(name, viewport) {
         return answer == value;
     }
@@ -237,7 +268,7 @@ impl Compare {
 }
 
 /// `name op value`, `value op name`, or `value op name op value`.
-fn range(text: &str, viewport: &Viewport) -> bool {
+fn range(text: &str, viewport: &Env) -> bool {
     let mut parts = Vec::new();
     let mut operators = Vec::new();
     let mut rest = text;
