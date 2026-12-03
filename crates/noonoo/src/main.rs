@@ -202,16 +202,26 @@ fn paint_page(
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .map(|parent| parent.to_path_buf());
-    for face in engine.font_faces() {
-        for src in &face.src {
-            if noonoo::net::load(&resolve_url(src, base.as_deref()))
-                .inspect(|bytes| {
-                    data.push(bytes.clone());
-                    faces.push((face.family.clone(), face.weight, face.italic));
-                })
-                .is_ok()
-            {
-                break;
+    if path != "-" {
+        // The engine fetched each `@font-face` through the loader above.
+        for font in engine.loaded_fonts() {
+            if let noonoo::engine::FontData::Bytes(bytes) = &font.data {
+                data.push(bytes.to_vec());
+                faces.push((font.family.clone(), font.weight, font.italic));
+            }
+        }
+    } else {
+        for face in engine.font_faces() {
+            for src in &face.src {
+                if noonoo::net::load(&resolve_url(src, base.as_deref()))
+                    .inspect(|bytes| {
+                        data.push(bytes.clone());
+                        faces.push((face.family.clone(), face.weight, face.italic));
+                    })
+                    .is_ok()
+                {
+                    break;
+                }
             }
         }
     }

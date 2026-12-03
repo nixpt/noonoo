@@ -17,6 +17,7 @@ noonoo-css = { path = "../crates/noonoo-css" }
 noonoo-html = { path = "../crates/noonoo-html" }
 noonoo-json = { path = "../crates/noonoo-json" }
 noonoo-toml = { path = "../crates/noonoo-toml" }
+noonoo-ttf = { path = "../crates/noonoo-ttf" }
 
 [profile.release]
 debug = 1
@@ -43,5 +44,11 @@ doc = false
 [[bin]]
 name = "toml"
 path = "fuzz_targets/toml.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "ttf"
+path = "fuzz_targets/ttf.rs"
 test = false
 doc = false
