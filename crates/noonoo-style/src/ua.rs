@@ -56,6 +56,7 @@ center { text-align: -webkit-center }
 th { font-weight: bold }
 strong, b { font-weight: bold }
 em, i, cite, var, dfn, address { font-style: italic }
+html { font-family: serif }
 pre, code, kbd, samp, listing, plaintext, xmp { font-family: monospace }
 a { color: #0000ee; text-decoration: underline }
 [hidden] { display: none }
