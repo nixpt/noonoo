@@ -4,7 +4,7 @@ CSS tokenizer, stylesheet parser and the value/property model used by the style 
 
 ## Where it sits
 
-Depends on these noonoo crates: `noonoo-parse`. Used by: `noonoo-selectors`, `noonoo-paint`, `noonoo-layout`, `noonoo-style`, `noonoo-svg`, `noonoo-engine`, `noonoo-caps`, and re-exported by the `noonoo` facade.
+Depends on these noonoo crates: `noonoo-parse`. Used by: `noonoo-caps`, `noonoo-engine`, `noonoo-layout`, `noonoo-paint`, `noonoo-selectors`, `noonoo-style`, `noonoo-svg`, and re-exported by the `noonoo` facade.
 
 ## Usage
 

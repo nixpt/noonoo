@@ -4,7 +4,7 @@ A dependency-free TrueType/OpenType parser: metrics, cmap, glyph outlines, kerni
 
 ## Where it sits
 
-Depends on these noonoo crates: `noonoo-geometry`, `noonoo-paint`, `noonoo-parse`, `noonoo-text`. Used only by the `noonoo` facade, which re-exports it.
+Depends on these noonoo crates: `noonoo-geometry`, `noonoo-paint`, `noonoo-parse`, `noonoo-text`. Used by: the `noonoo-vello` and `noonoo-winit` integrations, and re-exported by the `noonoo` facade.
 
 ## Usage
 

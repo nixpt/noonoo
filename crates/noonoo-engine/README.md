@@ -1,6 +1,6 @@
 # noonoo-engine
 
-Orchestration: a parsed, styled and laid-out engine over a DOM document.
+Orchestration: a parsed, styled and laid-out engine over a DOM document. Linked stylesheets and `@import` load through the host's `noonoo_net::Loader`, set with `Engine::set_loader`.
 
 ## Where it sits
 

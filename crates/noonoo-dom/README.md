@@ -4,7 +4,7 @@ The document tree: stable node identities, checked mutation, and queries.
 
 ## Where it sits
 
-Depends on no other noonoo crate; it is a leaf of the stack. Used by: `noonoo-html`, `noonoo-events`, `noonoo-query`, `noonoo-xml`, `noonoo-layout`, `noonoo-style`, `noonoo-svg`, `noonoo-a11y`, `noonoo-engine`, `noonoo-headless`, `noonoo-hx`, `noonoo-caps`, `noonoo-shell`, and re-exported by the `noonoo` facade.
+Depends on no other noonoo crate; it is a leaf of the stack. Used by: `noonoo-a11y`, `noonoo-caps`, `noonoo-engine`, `noonoo-events`, `noonoo-headless`, `noonoo-html`, `noonoo-hx`, `noonoo-layout`, `noonoo-paint`, `noonoo-query`, `noonoo-shell`, `noonoo-style`, `noonoo-svg`, `noonoo-xml`, the `noonoo-winit` integration, and re-exported by the `noonoo` facade.
 
 ## Usage
 

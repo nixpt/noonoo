@@ -4,7 +4,7 @@ Capability gating for the DOM: scopes, grants, a policy seam, and a gated docume
 
 ## Where it sits
 
-Depends on these noonoo crates: `noonoo-css`, `noonoo-dom`. Used only by the `noonoo` facade, which re-exports it.
+Depends on these noonoo crates: `noonoo-css`, `noonoo-dom`. Used by: the `noonoo-xip` integration, and re-exported by the `noonoo` facade.
 
 ## Usage
 

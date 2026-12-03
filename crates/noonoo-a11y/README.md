@@ -4,7 +4,7 @@ The accessibility tree: roles, names, descriptions, states and bounds projected 
 
 ## Where it sits
 
-Depends on these noonoo crates: `noonoo-dom`, `noonoo-geometry`, `noonoo-layout`, `noonoo-style`. Used by: `noonoo-headless`, `noonoo-shell`, and re-exported by the `noonoo` facade.
+Depends on these noonoo crates: `noonoo-dom`, `noonoo-geometry`, `noonoo-layout`, `noonoo-style`. Used by: `noonoo-headless`, `noonoo-shell`, the `noonoo-accesskit` and `noonoo-winit` integrations, and re-exported by the `noonoo` facade.
 
 ## Usage
 

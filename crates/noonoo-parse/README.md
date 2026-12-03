@@ -4,7 +4,7 @@ Shared parsing primitives: byte spans, error type and a character cursor, used b
 
 ## Where it sits
 
-Depends on no other noonoo crate; it is a leaf of the stack. Used by: `noonoo-html`, `noonoo-json`, `noonoo-css`, `noonoo-selectors`, `noonoo-query`, `noonoo-caison`, `noonoo-toml`, `noonoo-xml`, `noonoo-ttf`, and re-exported by the `noonoo` facade.
+Depends on no other noonoo crate; it is a leaf of the stack. Used by: `noonoo-caison`, `noonoo-css`, `noonoo-html`, `noonoo-json`, `noonoo-query`, `noonoo-selectors`, `noonoo-toml`, `noonoo-ttf`, `noonoo-xml`, and re-exported by the `noonoo` facade.
 
 ## Usage
 

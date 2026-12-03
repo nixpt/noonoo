@@ -4,7 +4,7 @@ Points, sizes and rectangles in `f32` pixels, shared by layout, paint and the sh
 
 ## Where it sits
 
-Depends on no other noonoo crate; it is a leaf of the stack. Used by: `noonoo-ttf`, `noonoo-paint`, `noonoo-layout`, `noonoo-svg`, `noonoo-a11y`, `noonoo-engine`, `noonoo-headless`, `noonoo-shell`, and re-exported by the `noonoo` facade.
+Depends on no other noonoo crate; it is a leaf of the stack. Used by: `noonoo-a11y`, `noonoo-engine`, `noonoo-headless`, `noonoo-layout`, `noonoo-paint`, `noonoo-shell`, `noonoo-svg`, `noonoo-ttf`, the `noonoo-vello` and `noonoo-winit` integrations, and re-exported by the `noonoo` facade.
 
 ## Usage
 

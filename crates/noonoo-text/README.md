@@ -4,7 +4,7 @@ Text layer: line breaking, alignment and the `Shaper` seam, with a metric-only d
 
 ## Where it sits
 
-Depends on no other noonoo crate; it is a leaf of the stack. Used by: `noonoo-ttf`, `noonoo-paint`, `noonoo-layout`, `noonoo-style`, and re-exported by the `noonoo` facade.
+Depends on no other noonoo crate; it is a leaf of the stack. Used by: `noonoo-layout`, `noonoo-paint`, `noonoo-style`, `noonoo-ttf`, the `noonoo-winit` integration, and re-exported by the `noonoo` facade.
 
 ## Usage
 

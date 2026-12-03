@@ -4,7 +4,7 @@ The CSS cascade, inheritance and computed values: a DOM plus stylesheets into pe
 
 ## Where it sits
 
-Depends on these noonoo crates: `noonoo-css`, `noonoo-dom`, `noonoo-query`, `noonoo-selectors`, `noonoo-text`. Used by: `noonoo-paint`, `noonoo-layout`, `noonoo-a11y`, `noonoo-engine`, `noonoo-headless`, `noonoo-shell`, and re-exported by the `noonoo` facade.
+Depends on these noonoo crates: `noonoo-css`, `noonoo-dom`, `noonoo-query`, `noonoo-selectors`, `noonoo-text`. Used by: `noonoo-a11y`, `noonoo-engine`, `noonoo-headless`, `noonoo-layout`, `noonoo-paint`, `noonoo-shell`, the `noonoo-winit` integration, and re-exported by the `noonoo` facade.
 
 ## Usage
 

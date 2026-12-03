@@ -4,7 +4,7 @@ A dependency-free JSON parser, value model and writer (RFC 8259), with object ke
 
 ## Where it sits
 
-Depends on these noonoo crates: `noonoo-parse`. Used by: `noonoo-caison`, `noonoo-ini`, `noonoo-toml`, `noonoo-paint`, `noonoo-headless`, and re-exported by the `noonoo` facade.
+Depends on these noonoo crates: `noonoo-parse`. Used by: `noonoo-caison`, `noonoo-headless`, `noonoo-ini`, `noonoo-paint`, `noonoo-toml`, and re-exported by the `noonoo` facade.
 
 ## Usage
 

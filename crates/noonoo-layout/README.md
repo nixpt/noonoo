@@ -4,7 +4,7 @@ Box layout: computed styles into a positioned box tree (block, inline, flex, gri
 
 ## Where it sits
 
-Depends on these noonoo crates: `noonoo-css`, `noonoo-dom`, `noonoo-geometry`, `noonoo-style`, `noonoo-text`. Used by: `noonoo-paint`, `noonoo-a11y`, `noonoo-engine`, `noonoo-headless`, `noonoo-shell`, and re-exported by the `noonoo` facade.
+Depends on these noonoo crates: `noonoo-css`, `noonoo-dom`, `noonoo-geometry`, `noonoo-style`, `noonoo-text`. Used by: `noonoo-a11y`, `noonoo-engine`, `noonoo-headless`, `noonoo-paint`, `noonoo-shell`, and re-exported by the `noonoo` facade.
 
 ## Usage
 

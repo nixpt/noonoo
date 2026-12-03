@@ -4,7 +4,7 @@ The input event model and DOM event dispatch, walking capture, target and bubble
 
 ## Where it sits
 
-Depends on these noonoo crates: `noonoo-dom`. Used by: `noonoo-headless`, `noonoo-hx`, `noonoo-shell`, and re-exported by the `noonoo` facade.
+Depends on these noonoo crates: `noonoo-dom`. Used by: `noonoo-headless`, `noonoo-hx`, `noonoo-shell`, the `noonoo-winit` integration, and re-exported by the `noonoo` facade.
 
 ## Usage
 

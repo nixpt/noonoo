@@ -4,7 +4,7 @@ A document host: several documents in one window, with input routing, focus, hov
 
 ## Where it sits
 
-Depends on these noonoo crates: `noonoo-a11y`, `noonoo-dom`, `noonoo-engine`, `noonoo-events`, `noonoo-geometry`, `noonoo-layout`, `noonoo-paint`, `noonoo-style`. Used only by the `noonoo` facade, which re-exports it.
+Depends on these noonoo crates: `noonoo-a11y`, `noonoo-dom`, `noonoo-engine`, `noonoo-events`, `noonoo-geometry`, `noonoo-layout`, `noonoo-paint`, `noonoo-style`. Used by: the `noonoo-winit` integration, and re-exported by the `noonoo` facade.
 
 ## Usage
 

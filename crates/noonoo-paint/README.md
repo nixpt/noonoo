@@ -4,7 +4,7 @@ Paint: a layout tree into a backend-neutral stream of render commands (fills, gr
 
 ## Where it sits
 
-Depends on these noonoo crates: `noonoo-css`, `noonoo-geometry`, `noonoo-json`, `noonoo-layout`, `noonoo-style`, `noonoo-text`. Used by: `noonoo-ttf`, `noonoo-svg`, `noonoo-engine`, `noonoo-shell`, and re-exported by the `noonoo` facade.
+Depends on these noonoo crates: `noonoo-css`, `noonoo-dom`, `noonoo-geometry`, `noonoo-json`, `noonoo-layout`, `noonoo-style`, `noonoo-text`. Used by: `noonoo-engine`, `noonoo-shell`, `noonoo-svg`, `noonoo-ttf`, the `noonoo-vello` and `noonoo-winit` integrations, and re-exported by the `noonoo` facade.
 
 ## Usage
 
