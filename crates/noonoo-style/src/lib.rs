@@ -94,10 +94,24 @@ impl Styles {
         &self.generated
     }
 
-    /// Adjust every computed style in place, after the cascade: a host
-    /// hook for a device that can only draw some values (a terminal snaps
-    /// borders and box edges to whole character cells).
-    pub fn adjust(&mut self, mut f: impl FnMut(&mut ComputedStyle)) {
+    /// Rewrite every computed style in place, once the cascade is done.
+    ///
+    /// This is the hook for a device that can only draw some values: a
+    /// terminal rounds borders, padding and margins to whole character cells
+    /// (see the `noonoo-cells` crate). `f` is called once for each element
+    /// style and each generated (`::before`/`::after`) style, in node order.
+    ///
+    /// The contract:
+    ///
+    /// - Call it on the result of [`compute`], [`compute_with`] or
+    ///   [`compute_interactive`], and before layout, which reads the adjusted
+    ///   values. Cascade inputs (stylesheets, attributes, inheritance) are not
+    ///   revisited, so a change to one property does not flow into what other
+    ///   elements inherited from it: the pass sees each element's final
+    ///   values and edits them one by one.
+    /// - It is not remembered. A fresh `compute*` call returns unadjusted
+    ///   styles, and the host adjusts them again.
+    pub fn adjust_computed(&mut self, mut f: impl FnMut(&mut ComputedStyle)) {
         for style in self.entries.iter_mut().flatten() {
             f(style);
         }
@@ -593,6 +607,31 @@ mod tests {
         );
         let span = doc.get_elements_by_tag_name("span")[0];
         assert_eq!(styles.get(span).unwrap().color, Color::BLACK);
+    }
+
+    #[test]
+    fn adjust_computed_rewrites_every_element_style() {
+        let (doc, mut styles) = styled(
+            r#"<div id="a">x</div><p id="b">y</p>"#,
+            "div { padding: 5px } p { padding: 7px }",
+        );
+        let (a, b) = (
+            doc.get_element_by_id("a").unwrap(),
+            doc.get_element_by_id("b").unwrap(),
+        );
+        let mut seen = 0;
+        styles.adjust_computed(|s| {
+            seen += 1;
+            if let Length::Px(v) = &mut s.padding.left {
+                *v *= 2.0;
+            }
+        });
+        assert!(seen >= 2, "every element style is visited, saw {seen}");
+        assert_eq!(styles.get(a).unwrap().padding.left, Length::Px(10.0));
+        assert_eq!(styles.get(b).unwrap().padding.left, Length::Px(14.0));
+        // Text nodes have no style, so the hook never sees them.
+        let text = doc.tree().children(a)[0];
+        assert!(styles.get(text).is_none());
     }
 
     #[test]
