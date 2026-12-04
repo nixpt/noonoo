@@ -95,7 +95,21 @@ impl CellGrid {
         if !self.marks.is_empty() {
             self.marks.remove(&index);
         }
+        // Overwriting either half of a wide character blanks the other half,
+        // so no tail is left without a head (which would shift the row).
+        if self.cells[index].ch == '\0' {
+            if col > 0 {
+                self.blank(index - 1);
+            }
+        } else if (col as usize) + 1 < self.cols && self.cells[index + 1].ch == '\0' {
+            self.blank(index + 1);
+        }
         Some(&mut self.cells[index])
+    }
+
+    fn blank(&mut self, index: usize) {
+        self.cells[index].ch = ' ';
+        self.marks.remove(&index);
     }
 
     /// Attach a combining mark to the cell at `(col, row)`.

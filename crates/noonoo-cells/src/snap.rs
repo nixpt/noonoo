@@ -22,7 +22,11 @@ use noonoo_style::{BorderStyle, Dimension, Length, Styles};
 /// alone.
 pub fn snap_styles(styles: &mut Styles) {
     let snap_w = |v: f32| (v / CELL_W).round() * CELL_W;
-    let snap_h = |v: f32| (v / CELL_H + 0.25).floor() * CELL_H;
+    let snap_h = |v: f32| {
+        // Symmetric around zero: -8 px costs no row, like +8 px.
+        let rows = ((v.abs() / CELL_H) + 0.25).floor() * CELL_H;
+        if v < 0.0 { -rows } else { rows }
+    };
     let visible = |w: f32, style: BorderStyle, color: Color| {
         w > 0.0 && color.a > 0 && !matches!(style, BorderStyle::None | BorderStyle::Hidden)
     };

@@ -121,7 +121,7 @@ fn junction(existing: char, new: char) -> char {
 /// - **Backgrounds** fill the cells a box covers, its edges rounded to the
 ///   nearest cell boundary.
 /// - **Borders** are drawn on the outermost cells with `─ │ ┌ ┐ └ ┘`
-///   (`╭ ╮ ╰ ╯` when the box has a border radius) and merge with what is
+///   (`╭ ╮ ╰ ╯` for a corner with a border radius) and merge with what is
 ///   already there, so neighbours join with `├ ┬ ┼`. A transparent border
 ///   keeps its cell but draws nothing. Collapsed table borders are drawn as
 ///   one grid.
@@ -210,7 +210,14 @@ fn paint_box(
                 visible(bt, s.border_color.bottom),
                 visible(l, s.border_color.left),
             );
-            let rounded = s.border_radius.top_left != Length::Px(0.0);
+            let r = &s.border_radius;
+            let square = Length::Px(0.0);
+            let (tl, tr, br, bl) = (
+                r.top_left != square,
+                r.top_right != square,
+                r.bottom_right != square,
+                r.bottom_left != square,
+            );
             let fg = [
                 s.border_color.top,
                 s.border_color.left,
@@ -254,12 +261,12 @@ fn paint_box(
                     0 => '─',
                     arms => from_bits(arms),
                 };
-                let ch = match (rounded, base) {
-                    (true, '┌') => '╭',
-                    (true, '┐') => '╮',
-                    (true, '└') => '╰',
-                    (true, '┘') => '╯',
-                    (_, ch) => ch,
+                let ch = match base {
+                    '┌' if tl => '╭',
+                    '┐' if tr => '╮',
+                    '└' if bl => '╰',
+                    '┘' if br => '╯',
+                    ch => ch,
                 };
                 put_border(grid, &inside, c, r, ch, fg);
             }
@@ -340,7 +347,12 @@ fn paint_box(
         .and_then(|n| doc.element(n))
         .is_some_and(|e| e.name == "input");
     let child_clip = if b.clips || field {
-        let pb = b.padding_box();
+        // A field clips at its content box, any other box at its padding box.
+        let pb = if field {
+            b.content_box()
+        } else {
+            b.padding_box()
+        };
         let span = cell_span(Rect::new(pb.x - tx, pb.y - ty, pb.width, pb.height));
         Some(match clip {
             Some((a, bb, c, d)) => (span.0.max(a), span.1.max(bb), span.2.min(c), span.3.min(d)),
@@ -409,20 +421,26 @@ fn put_text(
             break;
         }
         last = None;
+        // A wide character is drawn only if both its cells are inside the
+        // clip and the grid; otherwise its head cell shows a space.
+        let fits = w == 1 || (inside(col + 1, row) && col + 1 < grid.cols() as i32);
         if inside(col, row)
             && let Some(cell) = grid.at(col, row)
         {
-            cell.ch = if ch == '\n' { ' ' } else { ch };
+            // Controls (C0, DEL, C1) never reach the terminal: a page could
+            // otherwise send escape sequences. They show as a space, the
+            // width `char_cells` gave them.
+            cell.ch = if ch.is_control() || !fits { ' ' } else { ch };
             cell.fg = fg;
             cell.bold = bold;
             cell.underline = underline;
-            last = Some(col);
-        }
-        if w == 2
-            && let Some(cell) = grid.at(col + 1, row)
-            && inside(col + 1, row)
-        {
-            cell.ch = '\0';
+            last = fits.then_some(col);
+            if w == 2
+                && fits
+                && let Some(tail) = grid.at(col + 1, row)
+            {
+                tail.ch = '\0';
+            }
         }
         col += w;
     }

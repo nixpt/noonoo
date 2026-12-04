@@ -54,8 +54,9 @@ pub fn hit_cell(doc: &Document, layout: &LayoutTree, col: usize, row: usize) -> 
 /// For an `<input>` that is just after its `value` (clamped to the last cell
 /// of its content box); for any other element, the first cell of its content
 /// box. The position follows scroll offsets, like [`hit_cell`]. `None` if the
-/// element has no box, or the box is not on screen (`cols`, `rows` bound the
-/// grid you paint into).
+/// element has no box, or the cursor cell is off the grid (`cols`, `rows` bound the grid you
+/// paint into), clipped out by an ancestor's `overflow`, or covered by another
+/// box.
 ///
 /// The cursor sits at the end of the value because noonoo has no text
 /// selection or caret model: a host that tracks one adds its own offset.
@@ -84,6 +85,13 @@ pub fn focus_cursor(
         .map_or(0, str_cells) as i64;
     let col = (first + typed).min(last);
     let row = i64::from(row_of_line(content));
-    ((0..cols as i64).contains(&col) && (0..rows as i64).contains(&row))
+    if !((0..cols as i64).contains(&col) && (0..rows as i64).contains(&row)) {
+        return None;
+    }
+    // Not where the element is hidden: clipped out by an ancestor, or
+    // covered by another box. The cell has to hit the element or a node in it.
+    let at = hit_cell(doc, layout, col as usize, row as usize)?.node;
+    std::iter::successors(Some(at), |&n| doc.tree().parent(n))
+        .any(|n| n == node)
         .then_some((col as usize, row as usize))
 }

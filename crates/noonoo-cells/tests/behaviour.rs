@@ -216,3 +216,176 @@ fn the_readme_example_holds() {
     let hit = noonoo_cells::hit_cell(&page.doc, &page.layout, 3, 1);
     assert_eq!(hit.unwrap().id.as_deref(), Some("name"));
 }
+
+fn pre(body: &str, cols: usize, rows: usize) -> Rendered {
+    page(
+        &format!(r#"<div style="white-space:pre;position:relative">{body}</div>"#),
+        cols,
+        rows,
+    )
+}
+
+fn no_raw_controls(r: &Rendered) {
+    assert!(
+        r.grid
+            .cells()
+            .iter()
+            .all(|c| c.ch == '\0' || !c.ch.is_control()),
+        "a control char is in the grid"
+    );
+    let ansi = r.grid.to_ansi();
+    assert!(
+        !ansi.contains("\x1b[2J") && !ansi.contains("\x1b[31m"),
+        "{ansi:?}"
+    );
+    // The only ESC bytes are the ones to_ansi writes itself: `ESC [ 0 m` resets, and bold/underline/colour.
+    assert!(!ansi.contains('\u{9b}') && !ansi.contains('\u{7f}'));
+}
+
+#[test]
+fn control_characters_never_reach_the_grid() {
+    let r = pre("a&#27;[2Jb\u{7f}c\u{9b}31m", 30, 2);
+    no_raw_controls(&r);
+    assert_eq!(
+        r.grid.to_plain().lines().next().unwrap(),
+        "a [2Jb c 31m",
+        "controls show as a space"
+    );
+    let r = page(
+        "<input placeholder=\"x\u{1b}[31m\u{9b}31m\" size=20>",
+        30,
+        4,
+    );
+    no_raw_controls(&r);
+    assert!(r.grid.to_plain().contains("x [31m 31m"));
+}
+
+#[test]
+fn a_wide_character_is_dropped_whole_at_a_clip_or_grid_edge() {
+    // Clip edge: the 40px box covers columns 0..5, so 日 (cols 4-5) does not fit.
+    let r = page(
+        r#"<div style="overflow:hidden;width:40px;white-space:pre">abcd日本</div>"#,
+        12,
+        3,
+    );
+    assert_eq!(r.grid.to_plain().lines().next().unwrap(), "abcd");
+    assert!(
+        r.grid.cells().iter().all(|c| c.ch != '\0'),
+        "no tail without a head"
+    );
+    // Grid edge.
+    let r = pre("abcd日x", 5, 2);
+    assert_eq!(r.grid.to_plain().lines().next().unwrap(), "abcd");
+    assert!(r.grid.cells().iter().all(|c| c.ch != '\0'));
+}
+
+fn row_width(g: &noonoo_cells::CellGrid, row: usize) -> usize {
+    (0..g.cols())
+        .filter(|&c| g.get(c, row).unwrap().ch != '\0')
+        .map(|c| str_cells(&g.get(c, row).unwrap().ch.to_string()))
+        .sum()
+}
+
+#[test]
+fn overwriting_either_half_of_a_wide_character_blanks_the_other() {
+    let over = |left: &str| {
+        pre(
+            &format!(r#"日本語<span style="position:absolute;left:{left};top:0">X</span>"#),
+            12,
+            2,
+        )
+    };
+    // X on the tail of 日: the head goes blank, and the row keeps its width.
+    let r = over("8px");
+    assert_eq!(r.grid.to_plain().lines().next().unwrap(), " X本語");
+    assert_eq!(row_width(&r.grid, 0), 12);
+    // X on the head: the tail goes blank.
+    let r = over("0px");
+    assert_eq!(r.grid.to_plain().lines().next().unwrap(), "X 本語");
+    assert_eq!(row_width(&r.grid, 0), 12);
+    // No tail is left without a head.
+    for r in [over("8px"), over("0px"), over("24px")] {
+        for c in 0..r.grid.cols() {
+            if r.grid.get(c, 0).unwrap().ch == '\0' {
+                assert!(c > 0 && char_cells(r.grid.get(c - 1, 0).unwrap().ch) == 2);
+            }
+        }
+    }
+}
+
+#[test]
+fn overwriting_a_cell_drops_its_combining_marks() {
+    let r = page(
+        r#"<div style="position:relative;white-space:pre">e&#769;x<span style="position:absolute;left:0;top:0">Z</span></div>"#,
+        10,
+        2,
+    );
+    assert_eq!(r.grid.get(0, 0).unwrap().ch, 'Z');
+    assert_eq!(r.grid.marks(0, 0), "");
+    assert_eq!(r.grid.to_plain().lines().next().unwrap(), "Zx");
+}
+
+#[test]
+fn the_cursor_is_none_where_an_ancestor_clips_the_input_out() {
+    let html = |extra: &str| {
+        format!(
+            r#"<div style="overflow:hidden;height:48px;width:80px"><div style="height:{extra}"></div><input id=i value=ab></div>"#
+        )
+    };
+    let hidden = page(&html("48px"), 30, 6);
+    let cur =
+        |r: &Rendered| noonoo_cells::focus_cursor(&r.doc, &r.layout, by_id(&r.doc, "i"), 30, 6);
+    assert_eq!(cur(&hidden), None);
+    let hit =
+        |r: &Rendered, c, row| noonoo_cells::hit_cell(&r.doc, &r.layout, c, row).and_then(|h| h.id);
+    assert_eq!(
+        hit(&hidden, 3, 2),
+        None,
+        "hit_cell agrees: the input is not there"
+    );
+    // Scrolled into view it has a cursor.
+    let shown = page(&html("0px"), 30, 6);
+    assert!(cur(&shown).is_some());
+}
+
+#[test]
+fn an_input_value_is_clipped_at_the_content_box_not_the_padding() {
+    let r = page(
+        r#"<input size=6 value="abcdefghijklmnopqrstuvwxyz" style="padding:0 16px">"#,
+        30,
+        4,
+    );
+    let plain = r.grid.to_plain();
+    // border + 2 cols padding, 6 content cols, 2 cols padding, border
+    assert!(plain.contains("│  abcdef  │"), "{plain}");
+}
+
+#[test]
+fn a_negative_margin_rounds_like_a_positive_one() {
+    let r = page(r#"<p id=a style="margin:-8px 0 -12px">x</p>"#, 10, 3);
+    let a = r.styles.get(by_id(&r.doc, "a")).unwrap();
+    assert_eq!(
+        a.margin.top,
+        Dimension::Px(0.0),
+        "-8px costs no row, like +8px"
+    );
+    assert_eq!(
+        a.margin.bottom,
+        Dimension::Px(-16.0),
+        "-12px pulls a row back, like +12px adds one"
+    );
+}
+
+#[test]
+fn any_rounded_corner_rounds_the_border() {
+    let r = page(
+        r#"<div style="border:1px solid #888;border-bottom-right-radius:4px">x</div>"#,
+        10,
+        4,
+    );
+    let plain = r.grid.to_plain();
+    assert!(
+        plain.contains('╯') && !plain.contains('╭') && plain.contains('┌'),
+        "{plain}"
+    );
+}

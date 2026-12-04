@@ -110,7 +110,11 @@ impl Styles {
     ///   elements inherited from it: the pass sees each element's final
     ///   values and edits them one by one.
     /// - It is not remembered. A fresh `compute*` call returns unadjusted
-    ///   styles, and the host adjusts them again.
+    ///   styles, and the host adjusts them again. So does an in-place
+    ///   [`Cascade::restyle`] or `restyle_for`: the restyled subtrees come back
+    ///   unadjusted while the rest of the `Styles` keeps its adjusted values,
+    ///   so after any restyle run the pass again over the whole `Styles`. A
+    ///   pass that is idempotent (rounding to a grid is) makes that safe.
     pub fn adjust_computed(&mut self, mut f: impl FnMut(&mut ComputedStyle)) {
         for style in self.entries.iter_mut().flatten() {
             f(style);
@@ -632,6 +636,25 @@ mod tests {
         // Text nodes have no style, so the hook never sees them.
         let text = doc.tree().children(a)[0];
         assert!(styles.get(text).is_none());
+    }
+
+    #[test]
+    fn adjust_computed_reaches_generated_styles() {
+        let (_, mut styles) = styled(
+            r#"<p>x</p>"#,
+            "p::before { content: 'a'; padding-left: 5px }",
+        );
+        let generated = styles.generated().to_vec();
+        assert_eq!(generated.len(), 1);
+        styles.adjust_computed(|s| {
+            if let Length::Px(v) = &mut s.padding.left {
+                *v += 1.0;
+            }
+        });
+        assert_eq!(
+            styles.get(generated[0].element).unwrap().padding.left,
+            Length::Px(6.0)
+        );
     }
 
     #[test]
