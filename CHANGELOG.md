@@ -4,6 +4,13 @@ Notable changes to noonoo, newest first. Versions follow semver for a
 pre-1.0 crate: a minor bump (0.x) may break the API, a patch bump does not.
 Numbers in parentheses are pull requests.
 
+## Unreleased
+
+### Added
+
+- **`noonoo-cells`, a new crate that lays out and paints HTML into terminal character cells.** `CellShaper` measures text in whole cells, `snap_styles` rounds borders, padding, margins and sizes to the cell grid, `paint_cells` draws a layout into a `CellGrid` (box-drawing borders, backgrounds, bold, underline, wide characters, combining marks, list markers, `placeholder`), `hit_cell` finds the element under a cell, and `focus_cursor` finds where the cursor goes. `TERMINAL_CSS` holds the terminal defaults, and `render` runs the whole pipeline on an HTML string. It has no third-party dependencies and is published with the other crates.
+- **`noonoo-style`: `Styles::adjust_computed`**, a hook that rewrites every computed style after the cascade and before layout, for a device that can only draw some values.
+
 ## 0.21.0
 
 This release brings HTML parsing up to the WHATWG standard, adds `:has()`, loads stylesheets and web fonts through the host's `Loader`, supports `light-dark()` and `color-scheme`, and adds an SVG writer. The API is still pre-alpha. Some changes break existing code; see **Upgrading** below.

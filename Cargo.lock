@@ -66,6 +66,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "noonoo-cells"
+version = "0.21.0"
+dependencies = [
+ "noonoo-css",
+ "noonoo-dom",
+ "noonoo-geometry",
+ "noonoo-html",
+ "noonoo-layout",
+ "noonoo-style",
+ "noonoo-text",
+]
+
+[[package]]
 name = "noonoo-css"
 version = "0.21.0"
 dependencies = [

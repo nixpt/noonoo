@@ -1,0 +1,11 @@
+┌─────────────────┐
+│ Supercalifragilistic
+│ words and       │
+│ ordinary ones   │
+│ wrap in this    │
+│ narrow column.  │
+│ 日本語のテキス  │
+│ トも折り返す。  │
+│ Ünïcödé̃         │
+│ combining.      │
+└─────────────────┘

@@ -1,0 +1,19 @@
+[package]
+name = "noonoo-cells"
+description = "Noonoo's cell backend: lay out and paint HTML into a grid of terminal character cells."
+readme = "README.md"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+categories.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+noonoo-css.workspace = true
+noonoo-dom.workspace = true
+noonoo-geometry.workspace = true
+noonoo-html.workspace = true
+noonoo-layout.workspace = true
+noonoo-style.workspace = true
+noonoo-text.workspace = true

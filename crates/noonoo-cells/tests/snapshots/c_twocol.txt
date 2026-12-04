@@ -1,0 +1,6 @@
+ Navigation                ┌───────────────────────────────────────────────────────────────────────────────────────────┐
+ Inbox                     │ Main pane. The quick brown fox jumps over the lazy dog, again and again, until the line   │
+ Sent                      │ wraps inside the flex item.                                                               │
+ Drafts                    └───────────────────────────────────────────────────────────────────────────────────────────┘
+Float left column with some text     Text flowing around the float continues here and wraps beside and then below it
+when the float ends, if it is long enough to do so.
