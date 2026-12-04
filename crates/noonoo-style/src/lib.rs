@@ -93,6 +93,15 @@ impl Styles {
     pub fn generated(&self) -> &[Generated] {
         &self.generated
     }
+
+    /// Adjust every computed style in place, after the cascade: a host
+    /// hook for a device that can only draw some values (a terminal snaps
+    /// borders and box edges to whole character cells).
+    pub fn adjust(&mut self, mut f: impl FnMut(&mut ComputedStyle)) {
+        for style in self.entries.iter_mut().flatten() {
+            f(style);
+        }
+    }
 }
 
 /// Which pseudo-element a [`Generated`] box is.

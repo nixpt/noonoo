@@ -1,0 +1,17 @@
+<html><head><style>
+body { font-family: system-ui; background: #0f1115; color: #e6e6e6; margin: 1rem }
+.card { border: 1px solid #333; border-radius: 8px; padding: 1rem 1.25rem; box-shadow: 0 2px 6px #0008; max-width: 480px }
+.card h3 { margin: 0 0 .5rem; font-size: 1.1rem }
+.btn { padding: .5rem 1rem; border-radius: 6px; border: 1px solid transparent; background: #2563eb; color: white; font-weight: 600 }
+.btn-outline { background: transparent; border-color: #555 }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #14532d; color: #86efac; font-size: 12px }
+.alert { border-left: 4px solid #f59e0b; background: #2a2210; padding: .5rem .75rem; margin: .75rem 0 }
+.row { display: flex; gap: .5rem; align-items: center; margin-top: .75rem }
+</style></head><body>
+<div class="card" id="card">
+ <h3>Counter <span class="badge">live</span></h3>
+ <div class="alert">Count is above the warning threshold.</div>
+ Current value: <b>42</b>
+ <div class="row"><button class="btn" id="inc">+1</button><button class="btn btn-outline" id="reset">Reset</button><input id="step" placeholder="step"></div>
+</div>
+</body></html>

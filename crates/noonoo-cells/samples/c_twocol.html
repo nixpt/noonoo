@@ -1,0 +1,13 @@
+<html><head><style>
+body { margin: 0 }
+.row { display: flex; gap: 16px; }
+.side { width: 200px; background: #223; color: #ddd; padding: 8px; }
+.main { flex: 1; border: 1px solid #4a4; padding: 8px; }
+.fl { float: left; width: 30%; background: #442; color: #fff; margin-right: 8px }
+</style></head><body>
+<div class="row">
+ <div class="side" id="nav">Navigation<br>Inbox<br>Sent<br>Drafts</div>
+ <div class="main" id="content"><b>Main pane.</b> The quick brown fox jumps over the lazy dog, again and again, until the line wraps inside the flex item.</div>
+</div>
+<div><div class="fl">Float left column with some text</div>Text flowing around the float continues here and wraps beside and then below it when the float ends, if it is long enough to do so.</div>
+</body></html>

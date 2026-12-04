@@ -36,6 +36,7 @@ members = [
     "crates/noonoo-caps",
     # output
     "crates/noonoo-paint",
+    "crates/noonoo-cells",
     "crates/noonoo-shell",
     # facade
     "crates/noonoo",
