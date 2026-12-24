@@ -113,3 +113,7 @@ pub fn render(html: &str, cols: usize, rows: usize, options: &RenderOptions) -> 
         grid,
     }
 }
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;

@@ -33,7 +33,7 @@ assert_eq!(hit.unwrap().id.as_deref(), Some("name"));
 
 Backgrounds, borders (`┌─┐`, `╭─╮` with a radius, joined where boxes meet, one grid for `border-collapse` tables), text (bold, underline, colour, wide characters, combining marks), list markers (`•`, `◦`, `▪`, `1.` with `start`, `reversed` and `value`) and an `<input>`'s `placeholder`. A terminal has one text size, so `font-size` has no effect (headings are bold in `TERMINAL_CSS`), and box shadows, gradients, images and opacity are not drawn.
 
-```
+```text
 cargo run -p noonoo-cells --example cells -- --plain crates/noonoo-cells/samples/b_calendar.html
 ```
 
