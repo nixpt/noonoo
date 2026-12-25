@@ -1,0 +1,73 @@
+@caison { version: "1.0" }
+
+schema: "milestones/1"
+
+project: {
+  name: "noonoo"
+  kind: "repo"
+  lifecycle: "active" @verified { at: "2026-12-25", by: "makalu" }
+  home: "main"
+  ticket_prefix: "NOONOO"
+  summary: "a modular HTML/CSS rendering engine in small, owned Rust crates (parse -> cascade -> layout -> paint, accessibility alongside); v0.21.0 tagged 2026-12-02 and on crates.io (30 workspace crates + noonoo-vello/noonoo-accesskit/noonoo-winit), unreleased since: noonoo-cells (#74) and Styles::adjust_computed" @verified { at: "2026-12-25", by: "makalu" }
+  north_star: "every stage its own crate behind a narrow seam, no third-party dependencies in the engine, borrowed only deliberately (GPU, windowing, platform a11y)"
+  stewards: ["makalu"]
+  stale_after_days: 14
+  evidence: {
+    default_branch: "main"
+    registries: [{ registry: "crates.io", name: "noonoo" }]
+  }
+}
+
+milestones: [
+  {
+    id: "M0"
+    title: "own the engines (dependency exit)"
+    status: "done" @verified { at: "2026-12-25", by: "makalu" }
+    done_when: [
+      "Phases A-E of docs/DEPENDENCY-EXIT.md landed: CSS engine (A), layout (B), text (C), paint (D), net/SVG (E)",
+    ]
+    notes: "docs/ROADMAP.md marks all five phases done; stylo was never added. Source of truth: docs/DEPENDENCY-EXIT.md."
+  },
+  {
+    id: "M1"
+    title: "v0.21.0 release"
+    status: "done" @verified { at: "2026-12-02", by: "makalu" }
+    done_when: [
+      { claim: "a release is tagged", check: { kind: "tag", pattern: "v0.21.0" } },
+      { claim: "the facade crate on crates.io at the tag's version", check: { kind: "published", registry: "crates.io", name: "noonoo" } },
+      "the 30 workspace crates and the three integration crates are all at the tag's version",
+    ]
+    notes: "tagged 2026-12-02 (56a77c5), published via .github/workflows/publish.yml (trusted publishing on tag push). Checked against the crates.io API 2026-12-25: noonoo, noonoo-style, noonoo-html, noonoo-winit, noonoo-vello all 0.21.0. MSRV 1.89 (msrv CI job)."
+  },
+  {
+    id: "M2"
+    title: "unreleased: noonoo-cells"
+    status: "active" ~0.7 @verified { at: "2026-12-25", by: "makalu" }
+    done_when: [
+      { claim: "noonoo-cells on crates.io", check: { kind: "published", registry: "crates.io", name: "noonoo-cells" } },
+      "noonoo-cells' README runs as a doctest (PR #77)",
+    ]
+    notes: "landed in PR #74 and carried in the CHANGELOG 'Unreleased' section together with Styles::adjust_computed; not on crates.io (checked 2026-12-25). Ships with the next tag."
+  },
+  {
+    id: "M3"
+    title: "CI green on stable 1.101"
+    status: "active" ~0.6 @verified { at: "2026-12-25", by: "makalu" }
+    done_when: [
+      "PR #78 merged: clippy 1.101's unnecessary_lazy_evaluations at noonoo-style/media.rs and noonoo-layout/replaced.rs",
+      "PR #77 re-run green after #78 and merged: noonoo-cells README doctest",
+    ]
+    notes: "main's last CI run was 2026-12-04 on stable 1.100, so every PR opened since 1.101 shipped (2026-12-22) is red without #78. Opened 2026-12-24: #78 head 016ac0b (CI 5/5), #77 head 84a7191 (red only by this lint, green once #78 lands). Both open as of 2026-12-25."
+  },
+  {
+    id: "M4"
+    title: "roadmap slices 8-10"
+    status: "active" ~0.4 @verified { at: "2026-12-25", by: "makalu" }
+    done_when: [
+      "Slice 8: sub-documents complete beyond anchored layers + scroll chaining",
+      "Slice 9: motion — an interrupted animation does not jump",
+      "Slice 10: compat/ shims published and a consumer switches with a manifest-only change",
+    ]
+    notes: "docs/ROADMAP.md: slices 0-7 shipped, slice 8 half-shipped (anchored layers + wheel-scroll chaining). Open engine issues that shape this: #75 (shorthand order across rules), #56 (background images), #55 (detached-node arena growth), #66 (offscreen PNG for headless)."
+  },
+]
