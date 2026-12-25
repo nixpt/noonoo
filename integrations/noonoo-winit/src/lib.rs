@@ -20,6 +20,8 @@
 //!   winit event loop embeds a `View` and forwards the loop's callbacks to it
 //!   (see `examples/embed.rs`); it decides what a close request does.
 //! - [`App`] is the stand-alone `ApplicationHandler` around one `View`.
+//! - [`host`] is the pull-style API for a program on its own thread: render
+//!   markup, then wait for events.
 //! - [`frame`] holds what the embedder adds to every frame: scene and texture
 //!   overlays and a scene-effects hook, shared through [`frame::FrameHooks`].
 //! - [`a11y`] (Linux) bridges the host's accessibility tree to AT-SPI through
@@ -41,6 +43,7 @@
 
 pub use noonoo_vello::fonts;
 pub mod frame;
+pub mod host;
 pub mod input;
 pub mod render;
 pub mod view;

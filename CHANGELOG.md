@@ -9,6 +9,7 @@ Numbers in parentheses are pull requests.
 ### Added
 
 - **`noonoo-cells`, a new crate that lays out and paints HTML into terminal character cells.** `CellShaper` measures text in whole cells, `snap_styles` rounds borders, padding, margins and sizes to the cell grid, `paint_cells` draws a layout into a `CellGrid` (box-drawing borders, backgrounds, bold, underline, wide characters, combining marks, list markers, `placeholder`), `hit_cell` finds the element under a cell, and `focus_cursor` finds where the cursor goes. `TERMINAL_CSS` holds the terminal defaults, and `render` runs the whole pipeline on an HTML string. It has no third-party dependencies and is published with the other crates.
+- **`noonoo-winit`: a pull-style host API (`host` module)** for a program that runs its own loop. `channel` gives a `HostHandle` (`render`, `set_title`, `next_event`, `next_event_timeout`, `close`) for the program's thread and a `HostWindow` to run on the main one. Events are `Click`, `Input`, `Submit`, `KeyDown`, `KeyUp` and `Close`. `View::set_title` and `noonoo-shell`'s `Host::clear_focus` are new.
 - **`noonoo-style`: `Styles::adjust_computed`**, a hook that rewrites every computed style after the cascade and before layout, for a device that can only draw some values.
 
 ## 0.21.0

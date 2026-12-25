@@ -75,6 +75,15 @@ renderer each frame, and converting platform input into `noonoo-events`.
    Window bounds and native-focus state stay in sync. With no session bus the
    adapter's thread has nothing to connect to and the window runs unchanged.
 
+5. **`host`** — the pull-style API for a program that runs its own loop (a
+   script VM, a game): `channel` pairs a `HostHandle` on the program's thread
+   (`render`, `next_event`, `next_event_timeout`) with a `HostWindow` on the
+   main one. It is one `View` with one layer whose document each render
+   replaces. `tests/host.rs` drives it with real winit events and no display,
+   and `examples/host.rs` can render its page to a PNG on a software adapter:
+
+   ![The host example's page, rendered off screen](images/host-api.png)
+
 **Verification**: the input seam is unit-tested without a display (8 tests over
 winit's real event types) and the a11y bridge is unit-tested for tree retention
 and forwarding (1 test); the whole crate — handler, renderer, bridge, and a
