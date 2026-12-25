@@ -16,3 +16,6 @@ std = []
 
 [dependencies]
 noonoo-dom.workspace = true
+
+[dev-dependencies]
+noonoo-html.workspace = true
