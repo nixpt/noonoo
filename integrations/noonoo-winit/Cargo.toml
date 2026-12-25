@@ -13,6 +13,7 @@ description = "Opt-in: run a noonoo-shell Host in a winit window (GPU + input)."
 # not pay for.
 [dependencies]
 noonoo-dom = { path = "../../crates/noonoo-dom", version = "0.21.0" }
+noonoo-engine = { path = "../../crates/noonoo-engine", version = "0.21.0" }
 noonoo-shell = { path = "../../crates/noonoo-shell", version = "0.21.0" }
 noonoo-style = { path = "../../crates/noonoo-style", version = "0.21.0" }
 noonoo-vello = { path = "../noonoo-vello", version = "0.21.0" }
@@ -27,9 +28,9 @@ winit = "=0.31.0-beta.2"
 pollster = "0.4"
 
 [dev-dependencies]
-noonoo-engine = { path = "../../crates/noonoo-engine", version = "0.21.0" }
 noonoo-net = { path = "../../crates/noonoo-net", version = "0.21.0" }
 noonoo-html = { path = "../../crates/noonoo-html", version = "0.21.0" }
+png = "0.17"
 
 # Linux accessibility (AT-SPI). The tree and the AccessKit projection are
 # portable; only the platform adapter is target-specific, and it stays out of

@@ -1545,6 +1545,7 @@ dependencies = [
  "noonoo-text",
  "noonoo-ttf",
  "noonoo-vello",
+ "png",
  "pollster",
  "vello",
  "wgpu",
