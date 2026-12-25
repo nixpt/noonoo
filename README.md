@@ -48,6 +48,9 @@ one opt-in integration crate and kept out of the default build.
 - **Paint.** Layout to a display list: fills, borders, gradients, text runs or
   glyph outlines, images, clips, opacity and 2D transforms
   (`translate`/`scale`/`rotate`).
+- **Terminal cells.** The same pipeline painted into a grid of character
+  cells (`noonoo-cells`): styles snapped to the grid, box-drawing borders,
+  wide characters, hit testing, and ANSI output.
 - **Accessibility.** An owned accessibility tree (roles, names,
   descriptions, states, heading levels, bounds) on by default, with an
   opt-in AccessKit bridge that activates AT-SPI on Linux.
@@ -93,6 +96,7 @@ only when you want all of it.
 | [`noonoo-engine`](crates/noonoo-engine) | Orchestration: a working document |
 | [`noonoo-headless`](crates/noonoo-headless) | Tree dump, virtual clock, synthetic input |
 | [`noonoo-paint`](crates/noonoo-paint) | Layout → render commands (fills, gradients, text runs or glyph outlines, clip) |
+| [`noonoo-cells`](crates/noonoo-cells) | Layout → a grid of terminal character cells: cell metrics, style snapping, painting, hit testing |
 | [`noonoo-shell`](crates/noonoo-shell) | Multi-document host: layers, input routing, focus, hover/active state, composition |
 | [`noonoo`](crates/noonoo) | Umbrella re-export + the `noonoo` command line |
 
@@ -162,6 +166,13 @@ noonoo --toml app.toml      # TOML → JSON
 noonoo --xml feed.xml       # XML → DOM tree as JSON
 noonoo --svg icon.svg       # SVG subset → paint commands
 noonoo --caison app.caison  # parse CAISON, print its JSON projection
+```
+
+Or straight into terminal cells — the same engine painting characters instead
+of pixels:
+
+```sh
+cargo run -p noonoo-cells --example cells -- --plain crates/noonoo-cells/samples/b_calendar.html
 ```
 
 And a real window (the opt-in integration, GPU-composited):
