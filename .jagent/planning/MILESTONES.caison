@@ -1,0 +1,75 @@
+@caison { version: "1.0" }
+
+schema: "milestones/1"
+
+project: {
+  name: "noonoo"
+  kind: "repo"
+  lifecycle: "active"
+  home: "main"
+  ticket_prefix: "NOONOO"
+  summary: "a modular HTML/CSS rendering engine in small, owned Rust crates (parse -> cascade -> layout -> paint, accessibility alongside); v0.21.0 is the current tag and release on crates.io, with v0.20.1 and v0.20.2 the tags before it; unreleased since: noonoo-cells and Styles::adjust_computed"
+  north_star: "every stage its own crate behind a narrow seam, no third-party dependencies in the engine, borrowed only deliberately (GPU, windowing, platform accessibility)"
+  stale_after_days: 14
+  evidence: {
+    default_branch: "main"
+    registries: [{ registry: "crates.io", name: "noonoo" }]
+  }
+}
+
+milestones: [
+  {
+    id: "M0"
+    title: "v0.20.x line"
+    status: "done"
+    done_when: [
+      { claim: "v0.20.1 tagged", check: { kind: "tag", pattern: "v0.20.1" } },
+      { claim: "v0.20.2 tagged", check: { kind: "tag", pattern: "v0.20.2" } },
+    ]
+    notes: "both tags dated 2026-12-02; the CHANGELOG carries the 0.20.2 section (hardening of the font layer, released through PR #65)."
+  },
+  {
+    id: "M1"
+    title: "v0.21.0 release"
+    status: "done"
+    done_when: [
+      { claim: "a release is tagged", check: { kind: "tag", pattern: "v0.21.0" } },
+      { claim: "the facade crate on crates.io at the tag's version", check: { kind: "published", registry: "crates.io", name: "noonoo" } },
+      "the 30 workspace crates and the three integration crates are all at the tag's version",
+    ]
+    notes: "tagged 2026-12-02 (56a77c5), published from version tags by .github/workflows/publish.yml (crates.io trusted publishing). Checked against the crates.io API 2026-12-25: noonoo, noonoo-style, noonoo-html, noonoo-winit, noonoo-vello all 0.21.0. MSRV 1.89 (msrv CI job)."
+  },
+  {
+    id: "M2"
+    title: "unreleased: noonoo-cells"
+    status: "active" ~0.7
+    done_when: [
+      { claim: "noonoo-cells on crates.io", check: { kind: "published", registry: "crates.io", name: "noonoo-cells" } },
+      "noonoo-cells' README runs as a doctest (PR #77)",
+    ]
+    notes: "landed in PR #74 and carried in the CHANGELOG 'Unreleased' section together with Styles::adjust_computed; not on crates.io (checked 2026-12-25). Ships with the next tag."
+  },
+  {
+    id: "M3"
+    title: "CI green on stable 1.101"
+    status: "active" ~0.6
+    done_when: [
+      "PR #78 merged: clippy 1.101's unnecessary_lazy_evaluations at noonoo-style/media.rs and noonoo-layout/replaced.rs",
+      "PR #77 rebased and merged: noonoo-cells README doctest",
+    ]
+    notes: "main's last CI run was 2026-12-04 on stable 1.100, so every PR opened since 1.101 shipped (2026-12-22) is red without #78. Opened 2026-12-24: #78 head 016ac0b (CI 5/5), #77 head 84a7191 (red only by this lint, green once #78 lands)."
+  },
+  {
+    id: "M4"
+    title: "open work"
+    status: "active"
+    done_when: [
+      "style and cascade: #75 (earlier shorthand beats a later longhand), #47 (@import media lists replace instead of combine), #42 (light-dark() in non-colour properties), #40 (body link/vlink/alink attributes), #39 (named colours and legacy colour attributes)",
+      "loading and the engine: #49 (identical stylesheet URLs fetched once), #48 (<base href> ignored), #46 (changed stylesheet links), #45 (fetch budget never freed), #58 (cap a subresource's size)",
+      "paint and rendering: #56 (url() background images), #68 (SVG writer finite numbers), #67 (inline backgrounds under white space), #66 (offscreen rendering and PNG output)",
+      "dom, layout, text, caps: #55 (detached nodes never freed), #33 (header container 805px tall), #60 (shaping via harfrust + skrifa), #27 (noonoo-caps xip-cap feature)",
+      "cross-checks and docs: #23 (chromium-diff culled inline mismatch), #36 (documentation front page shows only its donation banner)",
+    ]
+    notes: "the 20 open issues on the tracker as of 2026-12-25; engine gaps listed in the root README's 'Known gaps' are the documented subset."
+  },
+]
