@@ -10,6 +10,7 @@ Numbers in parentheses are pull requests.
 
 - **`noonoo-cells`, a new crate that lays out and paints HTML into terminal character cells.** `CellShaper` measures text in whole cells, `snap_styles` rounds borders, padding, margins and sizes to the cell grid, `paint_cells` draws a layout into a `CellGrid` (box-drawing borders, backgrounds, bold, underline, wide characters, combining marks, list markers, `placeholder`), `hit_cell` finds the element under a cell, and `focus_cursor` finds where the cursor goes. `TERMINAL_CSS` holds the terminal defaults, and `render` runs the whole pipeline on an HTML string. It has no third-party dependencies and is published with the other crates.
 - **`noonoo-style`: `Styles::adjust_computed`**, a hook that rewrites every computed style after the cascade and before layout, for a device that can only draw some values.
+- **`noonoo` example `scenes`**: a small app of three layers in one `Host` window (chrome, a scrolling list, a modal dialog) driven by synthetic hover, wheel, click and key input, one composed SVG per step (`--font` paints glyph outlines); each step checks what it claims, and `tests/example_scenes.rs` runs it.
 
 ## 0.21.0
 
