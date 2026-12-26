@@ -109,6 +109,7 @@ dependencies = [
  "noonoo-net",
  "noonoo-paint",
  "noonoo-style",
+ "noonoo-svg",
  "noonoo-ttf",
 ]
 
@@ -180,6 +181,7 @@ dependencies = [
  "noonoo-html",
  "noonoo-style",
  "noonoo-text",
+ "noonoo-xml",
 ]
 
 [[package]]

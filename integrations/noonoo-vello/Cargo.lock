@@ -222,6 +222,7 @@ dependencies = [
  "noonoo-geometry",
  "noonoo-style",
  "noonoo-text",
+ "noonoo-xml",
 ]
 
 [[package]]
@@ -297,6 +298,14 @@ dependencies = [
  "vello_encoding",
  "zune-core",
  "zune-jpeg",
+]
+
+[[package]]
+name = "noonoo-xml"
+version = "0.21.0"
+dependencies = [
+ "noonoo-dom",
+ "noonoo-parse",
 ]
 
 [[package]]
