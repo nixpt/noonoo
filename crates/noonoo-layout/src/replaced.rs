@@ -55,7 +55,7 @@ impl Ctx<'_> {
                 Some(Natural {
                     width: Some(width),
                     height: Some(height),
-                    ratio: (height > 0.0).then(|| width / height),
+                    ratio: (height > 0.0).then_some(width / height),
                 })
             }
             _ => None,

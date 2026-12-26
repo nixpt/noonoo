@@ -354,7 +354,7 @@ fn parse_ratio(value: &str) -> Option<f32> {
         ),
         None => (value.parse::<f32>().ok()?, 1.0),
     };
-    (width > 0.0 && height > 0.0).then(|| width / height)
+    (width > 0.0 && height > 0.0).then_some(width / height)
 }
 
 /// Dots per CSS pixel: `dppx`/`x`, `dpi` (96 per pixel) or `dpcm`.
