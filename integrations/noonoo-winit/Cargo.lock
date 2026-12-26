@@ -1393,6 +1393,7 @@ dependencies = [
  "noonoo-net",
  "noonoo-paint",
  "noonoo-style",
+ "noonoo-svg",
  "noonoo-ttf",
 ]
 
@@ -1431,6 +1432,7 @@ dependencies = [
  "noonoo-geometry",
  "noonoo-style",
  "noonoo-text",
+ "noonoo-xml",
 ]
 
 [[package]]
@@ -1497,6 +1499,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "noonoo-svg"
+version = "0.21.0"
+dependencies = [
+ "noonoo-css",
+ "noonoo-dom",
+ "noonoo-geometry",
+ "noonoo-paint",
+ "noonoo-xml",
+]
+
+[[package]]
 name = "noonoo-text"
 version = "0.21.0"
 
@@ -1549,6 +1562,14 @@ dependencies = [
  "vello",
  "wgpu",
  "winit",
+]
+
+[[package]]
+name = "noonoo-xml"
+version = "0.21.0"
+dependencies = [
+ "noonoo-dom",
+ "noonoo-parse",
 ]
 
 [[package]]

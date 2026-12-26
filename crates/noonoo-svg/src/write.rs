@@ -224,6 +224,7 @@ impl Writer<'_> {
                     ImageFormat::Jpeg => "image/jpeg",
                     ImageFormat::Gif => "image/gif",
                     ImageFormat::Webp => "image/webp",
+                    ImageFormat::Svg => "image/svg+xml",
                 };
                 let _ = write!(
                     self.body,
