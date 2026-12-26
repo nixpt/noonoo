@@ -117,6 +117,7 @@ name = "noonoo-events"
 version = "0.21.0"
 dependencies = [
  "noonoo-dom",
+ "noonoo-html",
 ]
 
 [[package]]
