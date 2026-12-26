@@ -1,0 +1,4 @@
+let li = dom.query("li")
+io.print(dom.tag(li))
+io.print(dom.text(li))
+io.print(dom.inner_html("ul"))

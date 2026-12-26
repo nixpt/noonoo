@@ -1,0 +1,14 @@
+[build-system]
+requires = ["maturin>=1.5"]
+build-backend = "maturin"
+
+[project]
+name = "noonoo-crush"
+dynamic = ["version"]
+description = "Run a Crush CVM1 program against a live noonoo DOM from Python"
+requires-python = ">=3.11"
+
+[tool.maturin]
+features = ["extension-module", "pyo3/abi3", "pyo3/abi3-py311"]
+no-default-features = true
+module-name = "noonoo_crush"
