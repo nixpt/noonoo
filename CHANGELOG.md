@@ -6,6 +6,11 @@ Numbers in parentheses are pull requests.
 
 ## Unreleased
 
+### Changed
+
+- **`noonoo-xip` builds against `xip-core` 0.1.0 again.** Signed tokens now carry only `Global`, `Service` and `Resource` scopes, so a new token grants a named resource, not a path subtree. `noonoo.actions` is read as a comma-separated string (the array form is still read). A scope kind the adapter does not know grants nothing.
+- Lockfiles of `noonoo-xip`, `api-snapshot` and `bliss-diff` move to fixed `serde_json` and `url` releases.
+
 ### Added
 
 - **`noonoo-cells`, a new crate that lays out and paints HTML into terminal character cells.** `CellShaper` measures text in whole cells, `snap_styles` rounds borders, padding, margins and sizes to the cell grid, `paint_cells` draws a layout into a `CellGrid` (box-drawing borders, backgrounds, bold, underline, wide characters, combining marks, list markers, `placeholder`), `hit_cell` finds the element under a cell, and `focus_cursor` finds where the cursor goes. `TERMINAL_CSS` holds the terminal defaults, and `render` runs the whole pipeline on an HTML string. It has no third-party dependencies and is published with the other crates.
