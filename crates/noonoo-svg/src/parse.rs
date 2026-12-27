@@ -159,10 +159,34 @@ fn shape(document: &Document, node: NodeId, transform: Transform, style: Style) 
     })
 }
 
+/// Subpaths beyond which an even-odd path is not re-wound.
+const MAX_SUBPATHS: usize = 4096;
+
+/// Outline edges tested, over one path, beyond which it is not re-wound.
+const MAX_EDGE_TESTS: usize = 2_000_000;
+
+/// Points of a contour, evenly spaced, that stand for it.
+const SAMPLES: usize = 9;
+
 /// Turn an even-odd fill into the non-zero one paint has: wind each contour
 /// by how many larger ones enclose most of it, so holes stay holes. Exact for
-/// contours that nest, and for two that cross (a gear's teeth over its hub).
+/// contours that nest, and close for two that cross (a gear's teeth over its
+/// hub). A path past the limits above is left as it is, filled as non-zero.
 fn wind_by_depth(subpaths: &mut [(Vec<(f32, f32)>, bool)]) {
+    if let Some(reverse) = reversals(subpaths) {
+        for ((points, _), reverse) in subpaths.iter_mut().zip(reverse) {
+            if reverse {
+                points.reverse();
+            }
+        }
+    }
+}
+
+/// Which contours to reverse, or `None` when the path is past the limits.
+fn reversals(subpaths: &[(Vec<(f32, f32)>, bool)]) -> Option<Vec<bool>> {
+    if subpaths.len() > MAX_SUBPATHS {
+        return None;
+    }
     let areas: Vec<f32> = subpaths
         .iter()
         .map(|(points, _)| {
@@ -173,27 +197,50 @@ fn wind_by_depth(subpaths: &mut [(Vec<(f32, f32)>, bool)]) {
                 .sum()
         })
         .collect();
-    let reverse: Vec<bool> = subpaths
+    // Each contour's bounding box, as its least and greatest corners.
+    let bounds: Vec<((f32, f32), (f32, f32))> = subpaths
+        .iter()
+        .map(|(points, _)| {
+            let empty = (
+                (f32::INFINITY, f32::INFINITY),
+                (f32::NEG_INFINITY, f32::NEG_INFINITY),
+            );
+            points.iter().fold(empty, |(low, high), &(x, y)| {
+                ((low.0.min(x), low.1.min(y)), (high.0.max(x), high.1.max(y)))
+            })
+        })
+        .collect();
+    let mut budget = MAX_EDGE_TESTS;
+    subpaths
         .iter()
         .enumerate()
         .map(|(index, (points, _))| {
-            let depth = subpaths
-                .iter()
-                .enumerate()
-                .filter(|&(other, (outline, _))| {
-                    areas[other].abs() > areas[index].abs()
-                        && points.iter().filter(|&&at| contains(outline, at)).count() * 2
-                            > points.len()
-                })
-                .count();
-            (areas[index] < 0.0) != (depth % 2 == 1)
+            let count = points.len().min(SAMPLES);
+            let samples: Vec<(f32, f32)> = (0..count)
+                .map(|i| points[i * points.len() / count])
+                .collect();
+            let mut depth = 0;
+            for (other, (outline, _)) in subpaths.iter().enumerate() {
+                if areas[other].abs() <= areas[index].abs() {
+                    continue;
+                }
+                // A point outside the box is outside the outline.
+                let (low, high) = bounds[other];
+                let near = samples.iter().copied().filter(|&(x, y)| {
+                    (low.0..=high.0).contains(&x) && (low.1..=high.1).contains(&y)
+                });
+                let candidates = near.clone().count();
+                if candidates * 2 <= count {
+                    continue;
+                }
+                budget = budget.checked_sub(candidates * outline.len())?;
+                if near.filter(|&at| contains(outline, at)).count() * 2 > count {
+                    depth += 1;
+                }
+            }
+            Some((areas[index] < 0.0) != (depth % 2 == 1))
         })
-        .collect();
-    for ((points, _), reverse) in subpaths.iter_mut().zip(reverse) {
-        if reverse {
-            points.reverse();
-        }
-    }
+        .collect()
 }
 
 fn contains(outline: &[(f32, f32)], (x, y): (f32, f32)) -> bool {
