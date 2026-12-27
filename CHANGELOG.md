@@ -4,6 +4,18 @@ Notable changes to noonoo, newest first. Versions follow semver for a
 pre-1.0 crate: a minor bump (0.x) may break the API, a patch bump does not.
 Numbers in parentheses are pull requests.
 
+## [0.21.1] - 2026-12-27
+
+- fix: satisfy clippy 1.101's unnecessary_lazy_evaluations
+- Merge pull request #73 from nixpt/dependabot/github_actions/actions/checkout-7
+- Merge pull request #74 from nixpt/agent/monalisa/NOONOO-CELLS
+- fix(cells): review fixes for controls, wide characters, clips and corners
+- feat(cells): noonoo-cells, lay out and paint HTML into terminal cells
+- feat(style): Styles::adjust_computed, a hook after the cascade
+- spike(cells): lay out and paint into terminal character cells
+- chore(deps): Bump actions/checkout from 4 to 7
+
+
 ## Unreleased
 
 ### Changed
