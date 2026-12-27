@@ -40,7 +40,7 @@ fn read(source: &str, as_image: bool) -> Svg {
 
     let mut shapes = Vec::new();
     let style = Style::default().with(&document, root);
-    walk(&document, root, Transform::IDENTITY, style, &mut shapes);
+    walk(&document, root, Transform::IDENTITY, style, 1, &mut shapes);
     Svg {
         width: width.unwrap_or(300.0),
         height: height.unwrap_or(150.0),
@@ -110,13 +110,22 @@ impl Style {
     }
 }
 
+/// Levels of elements below the root `<svg>` that are read; anything nested
+/// deeper is skipped.
+const MAX_NESTING: usize = 512;
+
+/// Read the children of `node`, which are `depth` levels below the root.
 fn walk(
     document: &Document,
     node: NodeId,
     transform: Transform,
     style: Style,
+    depth: usize,
     out: &mut Vec<Shape>,
 ) {
+    if depth > MAX_NESTING {
+        return;
+    }
     for child in document.tree().children(node).to_vec() {
         let Some(element) = document.element(child) else {
             continue;
@@ -128,7 +137,7 @@ fn walk(
         match element.name.as_str() {
             "g" | "a" => {
                 let style = style.with(document, child);
-                walk(document, child, transform, style, out);
+                walk(document, child, transform, style, depth + 1, out);
             }
             "rect" | "circle" | "ellipse" | "line" | "polygon" | "polyline" | "path" => {
                 let style = style.with(document, child);

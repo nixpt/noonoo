@@ -12,8 +12,8 @@
 //! `<polygon>`, `<polyline>`, `<path>` (every command; curves and arcs are
 //! flattened), `fill` / `fill-rule` / `stroke` / `stroke-width` / `opacity`
 //! (inherited, as attributes or in `style`), `transform` (`translate` +
-//! `scale`), and `viewBox` fit with `preserveAspectRatio`. Not yet:
-//! stylesheets, `<use>`, rotation, gradients, clips, masks and text.
+//! `scale`), and `viewBox` fit with `preserveAspectRatio`. Elements more
+//! than 512 levels below the root are skipped. Not yet: stylesheets, `<use>`, rotation, gradients, clips, masks and text.
 //!
 //! The other way round, [`to_svg`] writes a paint command list as SVG
 //! (glyph outlines shared through `<defs>`; see [`WriteOptions`]).
