@@ -6,10 +6,11 @@
     python tests/test_wheel.py
 
 Each fixtures/*.cvm1 is compiled from the .crush file beside it:
-`crushc fixtures/NAME.crush`. print_hi.cvm1 is crush-vm-py's fixture.
+`crushc fixtures/NAME.crush`.
 """
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import noonoo_crush
@@ -39,7 +40,7 @@ def raises(kind, needle: str, call) -> None:
 def test_result_keys_and_untouched_document():
     r = run("print_hi")
     assert set(r) == {"output", "result", "return_value", "stack", "steps", "halted", "html"}
-    assert r["output"] == "hi"
+    assert r["output"] == "hi\n", repr(r["output"])
     assert r["halted"] is True
     assert r["html"] == PARSED, r["html"]
 
@@ -79,6 +80,24 @@ def test_arrays_and_maps_are_lists_and_dicts():
 
 def test_self_containing_array_raises_instead_of_crashing():
     raises(ValueError, "nests deeper", lambda: run("cycle"))
+
+
+def test_shared_arrays_are_converted_once():
+    start = time.monotonic()
+    value = run("shared")["return_value"]
+    assert time.monotonic() - start < 1.0
+    for _ in range(24):
+        assert len(value) == 2 and value[0] is value[1]
+        value = value[0]
+    assert value == [1]
+
+
+def test_too_many_elements_raises():
+    raises(ValueError, "more than 1000000", lambda: run("wide", max_steps=100_000_000))
+
+
+def test_function_values_are_named_not_expanded():
+    assert run("closure")["return_value"] == ["<function>"]
 
 
 def test_bad_blob_raises():

@@ -106,7 +106,12 @@ tests need no `crush` binary.
 | Custom Python caps | `host_caps` | none |
 | Arrays and maps | a Rust debug string | `list` and `dict` |
 
-Both wheels can be installed side by side. Arrays and maps nested more than
-128 levels deep, which includes one that contains itself, raise `ValueError`.
+Both wheels can be installed side by side.
+
+An array or map referenced from several places is converted once, and the same
+Python object appears in each place, as in the Crush program. `ValueError` is
+raised for values nested more than 128 levels deep (which includes an array
+that contains itself) and for results holding more than 1,000,000 elements.
+Functions and records come back as a type name such as `<function>`.
 
 arniko component caps are not bridged here.

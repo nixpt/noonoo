@@ -25,11 +25,13 @@
 //!
 //! arniko component caps are not bridged here.
 
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyDict, PyList};
+use pyo3::types::{PyBytes, PyDict, PyList, PyTuple};
 
 use crush_vm::bytecode::Program;
 use crush_vm::host::{HostCap, HostCapSpec, HostCaps};
@@ -41,38 +43,154 @@ use noonoo_html::serialize;
 // ── value helpers ─────────────────────────────────────────────────────────────
 
 /// Nesting limit for arrays and maps handed back to Python: a program can put
-/// an array inside itself, and unbounded recursion would abort the interpreter.
+/// an array inside itself.
 const MAX_VALUE_DEPTH: usize = 128;
 
-fn value_to_py(py: Python<'_>, v: &Value, depth: usize) -> PyResult<PyObject> {
-    if depth > MAX_VALUE_DEPTH {
-        return Err(PyValueError::new_err(format!(
-            "value nests deeper than {MAX_VALUE_DEPTH} levels"
-        )));
+/// Limit on the values converted for one result, counting every element of
+/// every container once.
+const MAX_VALUE_NODES: usize = 1_000_000;
+
+/// State of a shared container, keyed by the address of its `Rc`.
+enum Shared {
+    /// Still being converted: meeting it again means it contains itself.
+    Open,
+    /// The finished object and the number of container levels in it.
+    Done(PyObject, usize),
+}
+
+/// Converts the values of one run. Each shared container becomes one Python
+/// object, so the work follows the size of the VM's heap, not the number of
+/// paths through it.
+struct ToPy<'py> {
+    py: Python<'py>,
+    shared: HashMap<usize, Shared>,
+    nodes: usize,
+}
+
+fn too_deep() -> PyErr {
+    PyValueError::new_err(format!("value nests deeper than {MAX_VALUE_DEPTH} levels"))
+}
+
+impl<'py> ToPy<'py> {
+    fn new(py: Python<'py>) -> Self {
+        Self {
+            py,
+            shared: HashMap::new(),
+            nodes: 0,
+        }
     }
-    Ok(match v {
-        Value::Null => py.None(),
-        Value::Bool(b) => b.into_pyobject(py)?.to_owned().into_any().unbind(),
-        Value::Int(i) => i.into_pyobject(py)?.into_any().unbind(),
-        Value::Float(f) => f.into_pyobject(py)?.into_any().unbind(),
-        Value::Str(s) => s.into_pyobject(py)?.into_any().unbind(),
-        Value::Bytes(b) => PyBytes::new(py, b).into_any().unbind(),
-        Value::Array(rc) => {
-            let list = PyList::empty(py);
-            for item in rc.borrow().iter() {
-                list.append(value_to_py(py, item, depth + 1)?)?;
-            }
-            list.into_any().unbind()
+
+    fn convert(&mut self, v: &Value) -> PyResult<PyObject> {
+        Ok(self.value(v, 0)?.0)
+    }
+
+    /// Returns the object and its height: 0 for a scalar.
+    fn value(&mut self, v: &Value, depth: usize) -> PyResult<(PyObject, usize)> {
+        if depth > MAX_VALUE_DEPTH {
+            return Err(too_deep());
         }
-        Value::Map(rc) => {
-            let d = PyDict::new(py);
-            for (k, v) in rc.borrow().iter() {
-                d.set_item(k, value_to_py(py, v, depth + 1)?)?;
-            }
-            d.into_any().unbind()
+        self.nodes += 1;
+        if self.nodes > MAX_VALUE_NODES {
+            return Err(PyValueError::new_err(format!(
+                "value holds more than {MAX_VALUE_NODES} elements"
+            )));
         }
-        other => format!("{other:?}").into_pyobject(py)?.into_any().unbind(),
-    })
+        let py = self.py;
+        let scalar = match v {
+            Value::Null => py.None(),
+            Value::Bool(b) => b.into_pyobject(py)?.to_owned().into_any().unbind(),
+            Value::Int(i) => i.into_pyobject(py)?.into_any().unbind(),
+            Value::Float(f) => f.into_pyobject(py)?.into_any().unbind(),
+            Value::Str(s) => s.into_pyobject(py)?.into_any().unbind(),
+            Value::Bytes(b) => PyBytes::new(py, b).into_any().unbind(),
+            Value::Array(rc) | Value::Vector(rc) | Value::Set(rc) => {
+                return self.once(Rc::as_ptr(rc).addr(), depth, |this| {
+                    this.list(rc.borrow().iter(), depth)
+                });
+            }
+            Value::List(rc) => {
+                return self.once(Rc::as_ptr(rc).addr(), depth, |this| {
+                    this.list(rc.borrow().iter(), depth)
+                });
+            }
+            Value::Map(rc) => {
+                return self.once(Rc::as_ptr(rc).addr(), depth, |this| {
+                    let d = PyDict::new(py);
+                    let mut height = 0;
+                    for (k, v) in rc.borrow().iter() {
+                        let (item, h) = this.value(v, depth + 1)?;
+                        d.set_item(k, item)?;
+                        height = height.max(h);
+                    }
+                    Ok((d.into_any().unbind(), height + 1))
+                });
+            }
+            Value::Tuple(items) => {
+                let (items, height) = self.items(items.iter(), depth)?;
+                return Ok((PyTuple::new(py, items)?.into_any().unbind(), height + 1));
+            }
+            // Debug text of these is bounded.
+            Value::Error(_) | Value::Handle(_) | Value::Foreign(_) => {
+                format!("{v:?}").into_pyobject(py)?.into_any().unbind()
+            }
+            // Functions, records and the like hold other values, so their
+            // Debug text is not bounded: name the type only.
+            other => format!("<{}>", other.type_name())
+                .into_pyobject(py)?
+                .into_any()
+                .unbind(),
+        };
+        Ok((scalar, 0))
+    }
+
+    /// Convert the container at `key` the first time, reuse it afterwards.
+    fn once(
+        &mut self,
+        key: usize,
+        depth: usize,
+        build: impl FnOnce(&mut Self) -> PyResult<(PyObject, usize)>,
+    ) -> PyResult<(PyObject, usize)> {
+        match self.shared.get(&key) {
+            Some(Shared::Open) => return Err(too_deep()),
+            Some(Shared::Done(object, height)) => {
+                if depth + height > MAX_VALUE_DEPTH {
+                    return Err(too_deep());
+                }
+                return Ok((object.clone_ref(self.py), *height));
+            }
+            None => {}
+        }
+        self.shared.insert(key, Shared::Open);
+        let (object, height) = build(self)?;
+        self.shared
+            .insert(key, Shared::Done(object.clone_ref(self.py), height));
+        Ok((object, height))
+    }
+
+    fn items<'v>(
+        &mut self,
+        values: impl Iterator<Item = &'v Value>,
+        depth: usize,
+    ) -> PyResult<(Vec<PyObject>, usize)> {
+        let mut items = Vec::new();
+        let mut height = 0;
+        for v in values {
+            let (item, h) = self.value(v, depth + 1)?;
+            items.push(item);
+            height = height.max(h);
+        }
+        Ok((items, height))
+    }
+
+    fn list<'v>(
+        &mut self,
+        values: impl Iterator<Item = &'v Value>,
+        depth: usize,
+    ) -> PyResult<(PyObject, usize)> {
+        let (items, height) = self.items(values, depth)?;
+        let list = PyList::new(self.py, items)?;
+        Ok((list.into_any().unbind(), height + 1))
+    }
 }
 
 // ── document host ─────────────────────────────────────────────────────────────
@@ -302,14 +420,24 @@ fn run_with_dom<'py>(
 
     let final_html = host.to_html();
 
-    let to_py = |v: &Value| value_to_py(py, v, 0);
-    let stack = res.stack.iter().map(to_py).collect::<PyResult<Vec<_>>>()?;
+    let mut to_py = ToPy::new(py);
+    let stack = res
+        .stack
+        .iter()
+        .map(|v| to_py.convert(v))
+        .collect::<PyResult<Vec<_>>>()?;
     let d = PyDict::new(py);
     d.set_item("output", res.output)?;
-    d.set_item("result", res.stack.last().map(to_py).transpose()?)?;
+    d.set_item(
+        "result",
+        res.stack.last().map(|v| to_py.convert(v)).transpose()?,
+    )?;
     d.set_item(
         "return_value",
-        res.return_value.as_ref().map(to_py).transpose()?,
+        res.return_value
+            .as_ref()
+            .map(|v| to_py.convert(v))
+            .transpose()?,
     )?;
     d.set_item("stack", stack)?;
     d.set_item("steps", res.steps)?;
