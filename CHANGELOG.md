@@ -4,6 +4,13 @@ Notable changes to noonoo, newest first. Versions follow semver for a
 pre-1.0 crate: a minor bump (0.x) may break the API, a patch bump does not.
 Numbers in parentheses are pull requests.
 
+## [0.21.2] - 2026-12-27
+
+- Merge origin/main into task/NOONOO-DEPS-AUDIT (merge-bump, before the version bump)
+- Merge remote-tracking branch 'origin/agent/makalu/NOONOO-CLIPPY-101' into task/NOONOO-DEPS-AUDIT
+- chore(deps): fixed serde_json and url releases; port noonoo-xip to xip-core 0.1.0
+
+
 ## [0.21.1] - 2026-12-27
 
 - fix: satisfy clippy 1.101's unnecessary_lazy_evaluations
@@ -17,6 +24,11 @@ Numbers in parentheses are pull requests.
 
 
 ## Unreleased
+
+### Changed
+
+- **`noonoo-xip` builds against `xip-core` 0.1.0 again.** Signed tokens now carry only `Global`, `Service` and `Resource` scopes, so a new token grants a named resource, not a path subtree. `noonoo.actions` is read as a comma-separated string (the array form is still read). A scope kind the adapter does not know grants nothing.
+- Lockfiles of `noonoo-xip`, `api-snapshot` and `bliss-diff` move to fixed `serde_json` and `url` releases.
 
 ### Added
 
