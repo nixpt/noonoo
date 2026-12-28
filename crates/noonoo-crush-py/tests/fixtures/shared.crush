@@ -1,0 +1,7 @@
+let a = [1]
+let i = 0
+while i < 24 {
+    a = [a, a]
+    i = i + 1
+}
+return a
