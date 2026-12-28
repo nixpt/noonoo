@@ -85,6 +85,7 @@ button, input[type="button"], input[type="submit"], input[type="reset"] {
 input[type="checkbox"], input[type="radio"] { width: 13px; height: 13px; box-sizing: border-box }
 input[type="checkbox"] { margin: 3px 3px 3px 4px }
 input[type="radio"] { margin: 3px 3px 0 5px }
+input[type="range"] { width: 129px; height: 16px; margin: 2px }
 "#;
 
 /// The user-agent rules for quirks-mode documents only, after HTML's

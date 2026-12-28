@@ -27,7 +27,7 @@ pub use noonoo_css::Color;
 use noonoo_dom::NodeId;
 use noonoo_geometry::{Point, Rect};
 use noonoo_json::Json;
-use noonoo_layout::{BoxKind, LayoutBox, LayoutTree};
+use noonoo_layout::{BoxKind, Control, LayoutBox, LayoutTree};
 use noonoo_style::{Gradient, LinearDirection, RadialShape, RadialSize, Styles, TextDecoration};
 /// Re-exported for implementers of [`Glyphs`], whose `draw` takes one.
 pub use noonoo_text::FontRequest;
@@ -416,6 +416,13 @@ fn paint_box(
     // Background and borders belong to element boxes; a text run draws only text
     // (it shares its element's style, which was already painted).
     if b.kind != BoxKind::Text {
+        let control = b.node.and_then(|node| layout.control(node));
+        // A checkbox or radio is all widget: the page's background and
+        // border don't show, as in browsers.
+        let toggle = matches!(
+            control,
+            Some(Control::Checkbox { .. } | Control::Radio { .. })
+        );
         if let Some(style) = style {
             // Outer shadows sit under the background; the first listed is
             // on top, so it paints last.
@@ -442,7 +449,7 @@ fn paint_box(
                     element_radius,
                 });
             }
-            if style.background_color.a > 0 && Some(b.style_node) != canvas_source {
+            if !toggle && style.background_color.a > 0 && Some(b.style_node) != canvas_source {
                 out.0.push(Command::FillRect {
                     rect,
                     color: style.background_color,
@@ -450,7 +457,9 @@ fn paint_box(
                 });
             }
             // The background image paints over the background colour.
-            if let Some(gradient) = &style.background_image {
+            if let Some(gradient) = &style.background_image
+                && !toggle
+            {
                 paint_gradient(gradient, rect, out);
             }
         }
@@ -459,7 +468,7 @@ fn paint_box(
         // is a band (and with mixed colours, the corners stay square). A
         // collapsed table and its cells paint none: the table paints the
         // resolved edges after its cells.
-        if paints_collapsed(layout, b) {
+        if toggle || paints_collapsed(layout, b) {
         } else if let Some(ring) = rounded_border(rect, b, style) {
             out.0.push(ring);
         } else {
@@ -472,6 +481,14 @@ fn paint_box(
                     });
                 }
             }
+        }
+
+        match control {
+            Some(Control::Range { position }) => {
+                paint_range(b.content_box().translate(-tx, -ty), position, out);
+            }
+            Some(control) => paint_toggle(rect, control, out),
+            None => {}
         }
 
         // A loaded `<img>` fills its content box, over its background.
@@ -579,6 +596,139 @@ fn paint_box(
     if opacity < 1.0 {
         out.0.push(Command::PopLayer);
     }
+}
+
+/// The accent colour of a checked control and a range's filled track.
+const ACCENT: Color = Color::rgb(0x00, 0x75, 0xff);
+/// The border of an unchecked checkbox or radio button.
+const CONTROL_BORDER: Color = Color::rgb(0x76, 0x76, 0x76);
+/// A range's unfilled track, and its border.
+const TRACK: Color = Color::rgb(0xef, 0xef, 0xef);
+const TRACK_BORDER: Color = Color::rgb(0xb2, 0xb2, 0xb2);
+/// The edge of a range's filled track.
+const FILL_BORDER: Color = Color::rgb(0x3b, 0x75, 0xba);
+/// A range's track height and thumb diameter.
+const TRACK_HEIGHT: f32 = 8.0;
+const THUMB: f32 = 16.0;
+
+/// A checkbox or radio button in the largest square centred in `rect`,
+/// with Chromium's proportions at 13px.
+fn paint_toggle(rect: Rect, control: Control, out: &mut CommandList) {
+    let side = rect.width.min(rect.height);
+    if side <= 0.0 {
+        return;
+    }
+    let unit = side / 13.0;
+    let square = Rect::new(
+        rect.x + (rect.width - side) / 2.0,
+        rect.y + (rect.height - side) / 2.0,
+        side,
+        side,
+    );
+    let inset = |by: f32| {
+        Rect::new(
+            square.x + by,
+            square.y + by,
+            (side - 2.0 * by).max(0.0),
+            (side - 2.0 * by).max(0.0),
+        )
+    };
+    let corners = |r: f32| (r, r, r, r);
+    let fill = |rect: Rect, color: Color, r: f32| Command::FillRect {
+        rect,
+        color,
+        radius: corners(r),
+    };
+    let ring = |color: Color, radius: f32| Command::FillRing {
+        outer: square,
+        outer_radius: corners(radius),
+        inner: inset(unit),
+        inner_radius: corners((radius - unit).max(0.0)),
+        color,
+    };
+    match control {
+        Control::Checkbox { checked: false } => {
+            out.0.push(fill(square, Color::WHITE, 2.5 * unit));
+            out.0.push(ring(CONTROL_BORDER, 2.5 * unit));
+        }
+        Control::Checkbox { checked: true } => {
+            out.0.push(fill(square, ACCENT, 2.5 * unit));
+            let points = [
+                (1.9, 6.9),
+                (3.3, 5.5),
+                (5.0, 7.2),
+                (9.7, 2.5),
+                (11.1, 3.9),
+                (5.0, 10.0),
+            ];
+            out.0.push(Command::FillPolygon {
+                points: points
+                    .iter()
+                    .map(|&(x, y)| Point::new(square.x + x * unit, square.y + y * unit))
+                    .collect(),
+                color: Color::WHITE,
+            });
+        }
+        Control::Radio { checked } => {
+            out.0.push(fill(square, Color::WHITE, side / 2.0));
+            let color = if checked { ACCENT } else { CONTROL_BORDER };
+            out.0.push(ring(color, side / 2.0));
+            if checked {
+                let dot = inset(2.6 * unit);
+                out.0.push(fill(dot, ACCENT, dot.width / 2.0));
+            }
+        }
+        Control::Range { .. } => {}
+    }
+}
+
+/// A range's track across `rect`, filled up to the thumb at `position`
+/// (`0` to `1`). The thumb stays inside the box at both ends.
+fn paint_range(rect: Rect, position: f32, out: &mut CommandList) {
+    if rect.width <= 0.0 {
+        return;
+    }
+    let middle = rect.y + rect.height / 2.0;
+    let thumb = THUMB.min(rect.width);
+    let center = rect.x + thumb / 2.0 + position * (rect.width - thumb);
+    // Chromium draws the track a pixel short of each end.
+    let track = Rect::new(
+        rect.x + 1.0,
+        middle - TRACK_HEIGHT / 2.0,
+        (rect.width - 2.0).max(0.0),
+        TRACK_HEIGHT,
+    );
+    let r = TRACK_HEIGHT / 2.0;
+    out.0.push(Command::FillRect {
+        rect: track,
+        color: TRACK,
+        radius: (r, r, r, r),
+    });
+    let border = |outer: Rect, color: Color| Command::FillRing {
+        outer,
+        outer_radius: (r, r, r, r),
+        inner: Rect::new(
+            outer.x + 1.0,
+            outer.y + 1.0,
+            (outer.width - 2.0).max(0.0),
+            outer.height - 2.0,
+        ),
+        inner_radius: (r - 1.0, r - 1.0, r - 1.0, r - 1.0),
+        color,
+    };
+    out.0.push(border(track, TRACK_BORDER));
+    let filled = Rect::new(track.x, track.y, (center - track.x).max(0.0), track.height);
+    out.0.push(Command::FillRect {
+        rect: filled,
+        color: ACCENT,
+        radius: (r, r, r, r),
+    });
+    out.0.push(border(filled, FILL_BORDER));
+    out.0.push(Command::FillRect {
+        rect: Rect::new(center - thumb / 2.0, middle - thumb / 2.0, thumb, thumb),
+        color: ACCENT,
+        radius: (thumb / 2.0, thumb / 2.0, thumb / 2.0, thumb / 2.0),
+    });
 }
 
 /// The four border side bands `(rect, width, colour)`, positioned at `rect`.
