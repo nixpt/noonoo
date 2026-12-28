@@ -31,6 +31,7 @@ pub use noonoo_motion as motion;
 pub use noonoo_net as net;
 pub use noonoo_paint as paint;
 pub use noonoo_parse as parse;
+pub use noonoo_query as query;
 pub use noonoo_selectors as selectors;
 pub use noonoo_shell as shell;
 pub use noonoo_style as style;
@@ -47,7 +48,8 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub mod prelude {
     pub use crate::{
         a11y, caison, caps, css, csv, dom, engine, events, geometry, headless, html, hx, ini, json,
-        layout, markdown, motion, net, paint, parse, selectors, style, svg, text, toml, ttf, xml,
+        layout, markdown, motion, net, paint, parse, query, selectors, style, svg, text, toml, ttf,
+        xml,
     };
 }
 

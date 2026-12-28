@@ -223,6 +223,7 @@ impl AttrSelector {
         self.op_matches(&actual, some_value)
     }
 
+    // An empty `^=`, `$=` or `*=` value matches nothing (Selectors 4).
     fn op_matches(&self, actual: &str, some_value: &str) -> bool {
         match self.op {
             AttrOp::Exists => true,
@@ -233,9 +234,9 @@ impl AttrSelector {
                     || (actual.starts_with(some_value)
                         && actual.as_bytes().get(some_value.len()) == Some(&b'-'))
             }
-            AttrOp::Prefix => actual.starts_with(some_value),
-            AttrOp::Suffix => actual.ends_with(some_value),
-            AttrOp::Substring => actual.contains(some_value),
+            AttrOp::Prefix => !some_value.is_empty() && actual.starts_with(some_value),
+            AttrOp::Suffix => !some_value.is_empty() && actual.ends_with(some_value),
+            AttrOp::Substring => !some_value.is_empty() && actual.contains(some_value),
         }
     }
 }
