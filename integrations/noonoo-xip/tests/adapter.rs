@@ -42,32 +42,38 @@ fn a_valid_token_grants_exactly_its_scope() {
         .admit(&token(
             &issuer,
             agent.did(),
-            CapabilityScope::Path("#secret".to_string()),
+            CapabilityScope::Resource("#secret".to_string()),
         ))
         .unwrap();
 
     let subject = Subject::new(agent.did());
-    // Within the path (and beneath it): allowed.
+    // The named resource: allowed.
     assert!(
         authorizer
-            .authorize(&subject, Action::Read, &Scope::path(CAP, "#secret"))
+            .authorize(&subject, Action::Read, &Scope::named(CAP, "#secret"))
             .is_allowed()
     );
-    assert!(
-        authorizer
-            .authorize(&subject, Action::Read, &Scope::path(CAP, "#secret/ref"))
-            .is_allowed()
-    );
-    // Outside the path: denied.
-    assert!(
-        authorizer
-            .authorize(&subject, Action::Read, &Scope::path(CAP, "#public"))
-            .is_denied()
-    );
+    // Another name, a name beneath it, or a path requirement: denied.
+    for refused in [
+        Scope::named(CAP, "#public"),
+        Scope::named(CAP, "#secret/ref"),
+        Scope::path(CAP, "#secret"),
+    ] {
+        assert!(
+            authorizer
+                .authorize(&subject, Action::Read, &refused)
+                .is_denied(),
+            "{refused}"
+        );
+    }
     // Different capability: denied.
     assert!(
         authorizer
-            .authorize(&subject, Action::Read, &Scope::path("other.cap", "#secret"))
+            .authorize(
+                &subject,
+                Action::Read,
+                &Scope::named("other.cap", "#secret")
+            )
             .is_denied()
     );
     // A different subject: denied.
@@ -76,7 +82,7 @@ fn a_valid_token_grants_exactly_its_scope() {
             .authorize(
                 &Subject::anonymous(),
                 Action::Read,
-                &Scope::path(CAP, "#secret")
+                &Scope::named(CAP, "#secret")
             )
             .is_denied()
     );
@@ -92,14 +98,14 @@ fn the_default_grant_is_read_and_write() {
         .admit(&token(
             &issuer,
             agent.did(),
-            CapabilityScope::Path("#secret".to_string()),
+            CapabilityScope::Resource("#secret".to_string()),
         ))
         .unwrap();
 
     let subject = Subject::new(agent.did());
     assert!(
         authorizer
-            .authorize(&subject, Action::Write, &Scope::path(CAP, "#secret"))
+            .authorize(&subject, Action::Write, &Scope::named(CAP, "#secret"))
             .is_allowed()
     );
 }
@@ -113,10 +119,10 @@ fn metadata_can_narrow_a_token_to_read_only() {
         agent.did().to_string(),
         issuer.did().to_string(),
         CAP,
-        CapabilityScope::Path("#secret".to_string()),
+        CapabilityScope::Resource("#secret".to_string()),
     )
     .expires_at(Utc::now() + Duration::minutes(5))
-    .with_metadata("noonoo.actions", serde_json::json!(["read"]))
+    .with_metadata("noonoo.actions", serde_json::json!("read"))
     .build(issuer.signing_key())
     .unwrap();
 
@@ -126,14 +132,53 @@ fn metadata_can_narrow_a_token_to_read_only() {
     let subject = Subject::new(agent.did());
     assert!(
         authorizer
-            .authorize(&subject, Action::Read, &Scope::path(CAP, "#secret"))
+            .authorize(&subject, Action::Read, &Scope::named(CAP, "#secret"))
             .is_allowed()
     );
     assert!(
         authorizer
-            .authorize(&subject, Action::Write, &Scope::path(CAP, "#secret"))
+            .authorize(&subject, Action::Write, &Scope::named(CAP, "#secret"))
             .is_denied()
     );
+}
+
+#[test]
+fn metadata_actions_are_a_comma_separated_string() {
+    let issuer = XipIdentity::generate();
+    let agent = XipIdentity::generate();
+    let subject = Subject::new(agent.did());
+    let required = Scope::named(CAP, "#secret");
+
+    for (names, read, write) in [
+        ("read, write", true, true),
+        ("write", false, true),
+        ("admin", false, false),
+        ("", false, false),
+    ] {
+        let token = CapabilityTokenBuilder::new(
+            agent.did().to_string(),
+            issuer.did().to_string(),
+            CAP,
+            CapabilityScope::Resource("#secret".to_string()),
+        )
+        .expires_at(Utc::now() + Duration::minutes(5))
+        .with_metadata("noonoo.actions", serde_json::json!(names))
+        .build(issuer.signing_key())
+        .unwrap();
+
+        let mut authorizer = XipAuthorizer::new();
+        authorizer.admit(&token).unwrap();
+        let may = |action| {
+            authorizer
+                .authorize(&subject, action, &required)
+                .is_allowed()
+        };
+        assert_eq!(
+            (may(Action::Read), may(Action::Write)),
+            (read, write),
+            "{names:?}"
+        );
+    }
 }
 
 #[test]
@@ -142,15 +187,18 @@ fn a_token_signed_by_the_wrong_key_is_rejected() {
     let forger = XipIdentity::generate();
     let agent = XipIdentity::generate();
 
-    // Claims to be issued by `issuer`, but signed with the forger's key.
-    let forged = CapabilityTokenBuilder::new(
+    // Signed with the forger's key, then rewritten to claim `issuer` issued it.
+    // (`build` itself refuses to sign for an issuer whose key it lacks.)
+    let mut forged = CapabilityTokenBuilder::new(
         agent.did().to_string(),
-        issuer.did().to_string(),
+        forger.did().to_string(),
         CAP,
         CapabilityScope::Global,
     )
+    .expires_at(Utc::now() + Duration::minutes(5))
     .build(forger.signing_key())
     .unwrap();
+    forged.iss = issuer.did().to_string();
 
     let mut authorizer = XipAuthorizer::new();
     assert!(authorizer.admit(&forged).is_err());
@@ -191,7 +239,7 @@ fn a_verified_token_gates_a_document_end_to_end() {
     document.mutate().append_child(root, secret).unwrap();
 
     let mut gate = Gate::new();
-    gate.guard(secret, Scope::path(CAP, "#secret"));
+    gate.guard(secret, Scope::named(CAP, "#secret"));
 
     // Anonymous: the branch is invisible.
     let anonymous = Subject::anonymous();
@@ -201,12 +249,12 @@ fn a_verified_token_gates_a_document_end_to_end() {
 
     // The agent presents a verified token for the branch: it opens.
     let mut authorizer = XipAuthorizer::new();
-    // The guard requires Path("#secret"), and the token grants it.
+    // The guard requires "#secret", and the token grants it.
     let token = CapabilityTokenBuilder::new(
         agent.did().to_string(),
         issuer.did().to_string(),
         CAP,
-        CapabilityScope::Path("#secret".to_string()),
+        CapabilityScope::Resource("#secret".to_string()),
     )
     .expires_at(Utc::now() + Duration::minutes(5))
     .build(issuer.signing_key())
@@ -229,18 +277,13 @@ fn a_valid_delegation_admits_the_delegate() {
     let alice = XipIdentity::generate();
     let bob = XipIdentity::generate();
 
-    // The issuer grants alice Path("#secret"); alice re-issues a *narrower*
-    // slice to bob.
-    let original = expiring(
-        &issuer,
-        alice.did(),
-        CapabilityScope::Path("#secret".to_string()),
-        10,
-    );
+    // The issuer grants alice everything; alice re-issues a *narrower*
+    // slice, one resource, to bob.
+    let original = expiring(&issuer, alice.did(), CapabilityScope::Global, 10);
     let delegated = expiring(
         &alice,
         bob.did(),
-        CapabilityScope::Path("#secret/ref".to_string()),
+        CapabilityScope::Resource("#secret/ref".to_string()),
         5,
     );
     let link = TokenDelegation::new(original, delegated, 1);
@@ -251,13 +294,17 @@ fn a_valid_delegation_admits_the_delegate() {
     let bob_subject = Subject::new(bob.did());
     assert!(
         authorizer
-            .authorize(&bob_subject, Action::Read, &Scope::path(CAP, "#secret/ref"))
+            .authorize(
+                &bob_subject,
+                Action::Read,
+                &Scope::named(CAP, "#secret/ref")
+            )
             .is_allowed()
     );
     // Outside the narrowed scope: denied.
     assert!(
         authorizer
-            .authorize(&bob_subject, Action::Read, &Scope::path(CAP, "#secret"))
+            .authorize(&bob_subject, Action::Read, &Scope::named(CAP, "#secret"))
             .is_denied()
     );
     // The delegator is not a grant holder by virtue of delegating.
@@ -267,7 +314,7 @@ fn a_valid_delegation_admits_the_delegate() {
             .authorize(
                 &alice_subject,
                 Action::Read,
-                &Scope::path(CAP, "#secret/ref")
+                &Scope::named(CAP, "#secret/ref")
             )
             .is_denied()
     );
@@ -282,11 +329,11 @@ fn a_delegation_that_widens_scope_is_rejected() {
     let original = expiring(
         &issuer,
         alice.did(),
-        CapabilityScope::Path("#secret".to_string()),
+        CapabilityScope::Resource("#secret".to_string()),
         10,
     );
     // Broader than the original: the chain check must refuse it.
-    let delegated = expiring(&alice, bob.did(), CapabilityScope::Path("#".to_string()), 5);
+    let delegated = expiring(&alice, bob.did(), CapabilityScope::Global, 5);
     let link = TokenDelegation::new(original, delegated, 1);
 
     let mut authorizer = XipAuthorizer::new();
@@ -304,19 +351,20 @@ fn a_delegation_signed_by_a_forger_is_rejected() {
     let original = expiring(
         &issuer,
         alice.did(),
-        CapabilityScope::Path("#secret".to_string()),
+        CapabilityScope::Resource("#secret".to_string()),
         10,
     );
     // Claims to be issued by alice, but signed by the forger.
-    let delegated = CapabilityTokenBuilder::new(
+    let mut delegated = CapabilityTokenBuilder::new(
         bob.did().to_string(),
-        alice.did().to_string(),
+        forger.did().to_string(),
         CAP,
-        CapabilityScope::Path("#secret".to_string()),
+        CapabilityScope::Resource("#secret".to_string()),
     )
     .expires_at(Utc::now() + Duration::minutes(5))
     .build(forger.signing_key())
     .unwrap();
+    delegated.iss = alice.did().to_string();
     let link = TokenDelegation::new(original, delegated, 1);
 
     let mut authorizer = XipAuthorizer::new();
@@ -332,14 +380,14 @@ fn a_delegation_that_outlives_the_original_is_rejected() {
     let original = expiring(
         &issuer,
         alice.did(),
-        CapabilityScope::Path("#secret".to_string()),
+        CapabilityScope::Resource("#secret".to_string()),
         3,
     );
     // Delegated must not outlive the original.
     let delegated = expiring(
         &alice,
         bob.did(),
-        CapabilityScope::Path("#secret".to_string()),
+        CapabilityScope::Resource("#secret".to_string()),
         10,
     );
     let link = TokenDelegation::new(original, delegated, 1);
@@ -355,22 +403,17 @@ fn a_two_hop_chain_admits_only_the_final_delegate() {
     let bob = XipIdentity::generate();
     let carol = XipIdentity::generate();
 
-    let original = expiring(
-        &issuer,
-        alice.did(),
-        CapabilityScope::Path("#secret".to_string()),
-        10,
-    );
+    let original = expiring(&issuer, alice.did(), CapabilityScope::Global, 10);
     let middle = expiring(
         &alice,
         bob.did(),
-        CapabilityScope::Path("#secret/sub".to_string()),
+        CapabilityScope::Resource("#secret/sub".to_string()),
         8,
     );
     let final_token = expiring(
         &bob,
         carol.did(),
-        CapabilityScope::Path("#secret/sub".to_string()),
+        CapabilityScope::Resource("#secret/sub".to_string()),
         6,
     );
 
@@ -386,13 +429,13 @@ fn a_two_hop_chain_admits_only_the_final_delegate() {
             .authorize(
                 &carol_subject,
                 Action::Read,
-                &Scope::path(CAP, "#secret/sub")
+                &Scope::named(CAP, "#secret/sub")
             )
             .is_allowed()
     );
     assert!(
         authorizer
-            .authorize(&carol_subject, Action::Read, &Scope::path(CAP, "#secret"))
+            .authorize(&carol_subject, Action::Read, &Scope::named(CAP, "#secret"))
             .is_denied()
     );
 
@@ -400,7 +443,11 @@ fn a_two_hop_chain_admits_only_the_final_delegate() {
     let bob_subject = Subject::new(bob.did());
     assert!(
         authorizer
-            .authorize(&bob_subject, Action::Read, &Scope::path(CAP, "#secret/sub"))
+            .authorize(
+                &bob_subject,
+                Action::Read,
+                &Scope::named(CAP, "#secret/sub")
+            )
             .is_denied()
     );
 }
@@ -415,13 +462,13 @@ fn a_non_contiguous_chain_is_rejected() {
     let original = expiring(
         &issuer,
         alice.did(),
-        CapabilityScope::Path("#secret".to_string()),
+        CapabilityScope::Resource("#secret".to_string()),
         10,
     );
     let middle = expiring(
         &alice,
         bob.did(),
-        CapabilityScope::Path("#secret".to_string()),
+        CapabilityScope::Resource("#secret".to_string()),
         8,
     );
     let link1 = TokenDelegation::new(original, middle, 1);
@@ -430,13 +477,13 @@ fn a_non_contiguous_chain_is_rejected() {
     let unrelated = expiring(
         &carol,
         bob.did(),
-        CapabilityScope::Path("#secret".to_string()),
+        CapabilityScope::Resource("#secret".to_string()),
         8,
     );
     let dangling = expiring(
         &alice,
         carol.did(),
-        CapabilityScope::Path("#secret".to_string()),
+        CapabilityScope::Resource("#secret".to_string()),
         4,
     );
     let link2 = TokenDelegation::new(unrelated, dangling, 2);

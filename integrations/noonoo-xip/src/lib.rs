@@ -24,6 +24,14 @@
 //! Verification buys **integrity** and **future federation**; it is **not**
 //! authenticity against a co-resident agent. Do not present it as more.
 //!
+//! ## Scopes a signed token can carry
+//!
+//! `xip-core` signs only `Global`, `Service` and `Resource` scopes, and only
+//! string metadata. `Service` and `Resource` become a [`Resource::Named`] grant,
+//! which satisfies a [`Scope::named`] requirement and **not** a
+//! [`Scope::path`] one: a freshly signed token cannot grant a path subtree.
+//! Guard with named scopes, or issue a `Global` token.
+//!
 //! ## Delegation
 //!
 //! A capability can be re-issued narrower. [`XipAuthorizer::admit_delegation`]
@@ -44,7 +52,7 @@
 //!     agent.did().to_string(),
 //!     issuer.did().to_string(),
 //!     "noonoo.dom",
-//!     CapabilityScope::Path("#secret".to_string()),
+//!     CapabilityScope::Resource("#secret".to_string()),
 //! )
 //! .expires_at(Utc::now() + Duration::minutes(5))
 //! .build(issuer.signing_key())
@@ -55,7 +63,7 @@
 //!
 //! let subject = Subject::new(agent.did());
 //! assert!(authorizer
-//!     .authorize(&subject, Action::Read, &Scope::path("noonoo.dom", "#secret"))
+//!     .authorize(&subject, Action::Read, &Scope::named("noonoo.dom", "#secret"))
 //!     .is_allowed());
 //! ```
 
@@ -212,16 +220,21 @@ fn verify_link(link: &TokenDelegation, now: DateTime<Utc>) -> ProtoResult<Grant>
 /// The subject is the token's audience; the capability and resource come from
 /// the token's `capability` and `scope`.
 fn grant_from(token: &CapabilityToken) -> Grant {
+    let (resource, actions) = match resource_from(token.scope()) {
+        Some(resource) => (resource, actions_from(token)),
+        // A scope kind this crate does not know grants nothing.
+        None => (Resource::Any, Actions::NONE),
+    };
     Grant::new(
         Subject::new(token.audience().as_str()),
-        Scope::new(token.capability(), resource_from(token.scope())),
-        actions_from(token),
+        Scope::new(token.capability(), resource),
+        actions,
     )
 }
 
 /// Map a XIP `CapabilityScope` onto a Noonoo [`Resource`].
-fn resource_from(scope: &CapabilityScope) -> Resource {
-    match scope {
+fn resource_from(scope: &CapabilityScope) -> Option<Resource> {
+    Some(match scope {
         CapabilityScope::Global => Resource::Any,
         CapabilityScope::Service(name) => Resource::named(name.clone()),
         CapabilityScope::Resource(name) => Resource::named(name.clone()),
@@ -230,18 +243,25 @@ fn resource_from(scope: &CapabilityScope) -> Resource {
         // Custom scopes are opaque to Noonoo; the capability name still bounds
         // the grant, so the resource is left open within it.
         CapabilityScope::Custom(_) => Resource::Any,
-    }
+        _ => return None,
+    })
 }
 
 /// XIP tokens authenticate a capability but carry no verb (read vs write).
 ///
 /// A host may narrow the resulting grant with token metadata key
-/// `"noonoo.actions"` — an array of `"read"` and/or `"write"`. When the key is
-/// absent the token grants the whole capability (read and write); when it is
-/// present but names nothing usable the grant is empty.
+/// `"noonoo.actions"`: a comma-separated string of `read` and/or `write`, the
+/// form a signed token can carry. An array of those names, as older tokens
+/// wrote it, is still read. When the key is absent the token grants the whole
+/// capability (read and write); when it is present but names nothing usable the
+/// grant is empty.
 fn actions_from(token: &CapabilityToken) -> Actions {
     match token.metadata.get("noonoo.actions") {
         None => Actions::ALL,
+        Some(Value::String(names)) => names
+            .split(',')
+            .filter_map(|name| parse_action(name.trim()))
+            .collect(),
         Some(value) => value
             .as_array()
             .map(|items| {

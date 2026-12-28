@@ -101,7 +101,8 @@ only when you want all of it.
 **Working engine, pre-alpha API (0.21.0; published on crates.io).** The whole pipeline
 runs on owned code and renders real pages; the API is pre-1.0 and still
 moving. The GPU and window backends are opt-in integrations outside the
-workspace ([`docs/BACKEND.md`](docs/BACKEND.md)).
+workspace ([`docs/BACKEND.md`](docs/BACKEND.md)), as is the
+[`noonoo_crush` Python wheel](crates/noonoo-crush-py).
 
 **Known gaps** — ordinary HTML and CSS that this engine will not render
 correctly yet:

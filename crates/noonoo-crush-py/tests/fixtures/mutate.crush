@@ -1,0 +1,2 @@
+dom.set_text("h1", "Changed")
+dom.set_attr("h1", "data-ok", "yes")
