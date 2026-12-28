@@ -117,9 +117,11 @@ impl Compound {
                 attributes.push(test);
                 rest = after;
             } else {
-                let end = rest[1..]
+                // Skip the first character by its length: it may be multibyte.
+                let first = rest.chars().next().map_or(0, char::len_utf8);
+                let end = rest[first..]
                     .find(['#', '.', '['])
-                    .map_or(rest.len(), |i| i + 1);
+                    .map_or(rest.len(), |i| i + first);
                 let part = Selector::parse(&rest[..end]).map_err(|_| unsupported())?;
                 if part.tag.is_some() || (part.id.is_some() && tail.id.is_some()) {
                     return Err(unsupported());
@@ -235,4 +237,25 @@ fn is_case_insensitive(name: &str) -> bool {
             | "valuetype"
             | "vlink"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_multibyte_character_after_an_attribute_is_refused_not_a_panic() {
+        for selector in ["[a]é", "[a]€", "[a]日本", "[a]é.b"] {
+            assert!(
+                matches!(
+                    Compound::parse(selector),
+                    Err(SelectorError::Unsupported(_))
+                ),
+                "{selector}"
+            );
+        }
+        for selector in ["[a].mü", "[a]#日本", "[a].é[b]"] {
+            assert!(Compound::parse(selector).is_ok(), "{selector}");
+        }
+    }
 }
