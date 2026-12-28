@@ -4,10 +4,43 @@ Notable changes to noonoo, newest first. Versions follow semver for a
 pre-1.0 crate: a minor bump (0.x) may break the API, a patch bump does not.
 Numbers in parentheses are pull requests.
 
+## [0.21.3] - 2026-12-28
+
+- Merge origin/main into task/CRUSH-680-NOONOO-CRUSH-PY (merge-bump, before the version bump)
+- perf(python): convert shared arrays once
+- Merge remote-tracking branch 'origin/agent/makalu/NOONOO-CLIPPY-101' into task/CRUSH-680-NOONOO-CRUSH-PY
+- feat(python): noonoo-crush-py, the noonoo_crush wheel, on crush-vm 0.15 (crush-ast#680)
+
+
+## [0.21.2] - 2026-12-27
+
+- Merge origin/main into task/NOONOO-DEPS-AUDIT (merge-bump, before the version bump)
+- Merge remote-tracking branch 'origin/agent/makalu/NOONOO-CLIPPY-101' into task/NOONOO-DEPS-AUDIT
+- chore(deps): fixed serde_json and url releases; port noonoo-xip to xip-core 0.1.0
+
+
+## [0.21.1] - 2026-12-27
+
+- fix: satisfy clippy 1.101's unnecessary_lazy_evaluations
+- Merge pull request #73 from nixpt/dependabot/github_actions/actions/checkout-7
+- Merge pull request #74 from nixpt/agent/monalisa/NOONOO-CELLS
+- fix(cells): review fixes for controls, wide characters, clips and corners
+- feat(cells): noonoo-cells, lay out and paint HTML into terminal cells
+- feat(style): Styles::adjust_computed, a hook after the cascade
+- spike(cells): lay out and paint into terminal character cells
+- chore(deps): Bump actions/checkout from 4 to 7
+
+
 ## Unreleased
+
+### Changed
+
+- **`noonoo-xip` builds against `xip-core` 0.1.0 again.** Signed tokens now carry only `Global`, `Service` and `Resource` scopes, so a new token grants a named resource, not a path subtree. `noonoo.actions` is read as a comma-separated string (the array form is still read). A scope kind the adapter does not know grants nothing.
+- Lockfiles of `noonoo-xip`, `api-snapshot` and `bliss-diff` move to fixed `serde_json` and `url` releases.
 
 ### Added
 
+- **`noonoo-crush-py`, the `noonoo_crush` Python wheel** (`crates/noonoo-crush-py`, outside the workspace). `run_with_dom(blob, html)` runs a CVM1 Crush program (crush-vm 0.15) against a noonoo document with `dom.*` capabilities and returns the changed HTML. Moved from crush-ast#680.
 - **`noonoo-cells`, a new crate that lays out and paints HTML into terminal character cells.** `CellShaper` measures text in whole cells, `snap_styles` rounds borders, padding, margins and sizes to the cell grid, `paint_cells` draws a layout into a `CellGrid` (box-drawing borders, backgrounds, bold, underline, wide characters, combining marks, list markers, `placeholder`), `hit_cell` finds the element under a cell, and `focus_cursor` finds where the cursor goes. `TERMINAL_CSS` holds the terminal defaults, and `render` runs the whole pipeline on an HTML string. It has no third-party dependencies and is published with the other crates.
 - **`noonoo-winit`: a pull-style host API (`host` module)** for a program that runs its own loop. `channel` gives a `HostHandle` (`render`, `set_title`, `next_event`, `next_event_timeout`, `close`) for the program's thread and a `HostWindow` to run on the main one. Events are `Click`, `Input`, `Submit`, `KeyDown`, `KeyUp` and `Close`. `View::set_title` and `noonoo-shell`'s `Host::clear_focus` are new.
 - **`noonoo-style`: `Styles::adjust_computed`**, a hook that rewrites every computed style after the cascade and before layout, for a device that can only draw some values.

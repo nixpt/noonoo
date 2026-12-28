@@ -1,0 +1,36 @@
+# Outside the noonoo workspace, like the crates under integrations/: it pulls
+# pyo3 and crush-vm, and the engine's own build and lockfile stay free of
+# third-party code. The empty [workspace] table stops Cargo's ancestor search.
+[workspace]
+
+[package]
+name = "noonoo-crush-py"
+# Keep in step with [workspace.package] in the root Cargo.toml by hand.
+version = "0.21.0"
+edition = "2024"
+# crush-vm 0.15 declares no MSRV; this is what crush-ast builds it with.
+rust-version = "1.95"
+description = "Python extension module (PyO3) running a CVM1 Crush program against a live noonoo DOM: the `noonoo_crush` wheel"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/nixpt/noonoo"
+readme = "README.md"
+# Ships as a wheel, not as a crate.
+publish = false
+
+# cdylib only: a Python extension module has no Rust dependents.
+[lib]
+name = "noonoo_crush"
+crate-type = ["cdylib"]
+
+[features]
+default = []
+# Passed by maturin (pyproject.toml); off for plain cargo build/clippy.
+extension-module = ["pyo3/extension-module"]
+
+[dependencies]
+# abi3: one wheel for CPython 3.11+. Same pyo3 pin as crush-ast's crush-vm-py.
+pyo3 = { version = "0.23", features = ["abi3", "abi3-py311"] }
+crush-vm = { version = "0.15", default-features = false }
+noonoo-dom = { path = "../noonoo-dom", version = "0.21.3" }
+noonoo-html = { path = "../noonoo-html", version = "0.21.3" }
+noonoo-query = { path = "../noonoo-query", version = "0.21.3" }
