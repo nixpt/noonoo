@@ -2,12 +2,18 @@
 //!
 //! Reads are separated from writes on purpose: a query never mutates, so it is
 //! total and panic-free. The matcher here is a deliberately minimal compound
-//! subset (`tag`, `#id`, `.class`) with no dependencies, which keeps
-//! `noonoo-dom` a leaf. Queries with full selectors (combinators,
-//! attributes, pseudo-classes, selector lists) and element-scoped queries
-//! are in `noonoo-query`, over the `noonoo-selectors` engine.
+//! subset with no dependencies, which keeps `noonoo-dom` a leaf: [`Selector`]
+//! is `tag`, `#id` and `.class`, and [`crate::Document::query_selector`] and
+//! [`crate::Document::query_selector_all`] also take attribute selectors.
+//! Queries with full selectors (combinators, pseudo-classes, selector lists)
+//! and element-scoped queries are in `noonoo-query` (`noonoo::query`), over
+//! the `noonoo-selectors` engine.
 
-use crate::node::ElementData;
+use crate::node::{ElementData, Namespace};
+
+mod attribute;
+
+pub(crate) use attribute::Compound;
 
 /// A parse failure for a selector.
 #[derive(Debug, PartialEq, Eq)]
@@ -15,7 +21,7 @@ pub enum SelectorError {
     /// The selector was empty.
     Empty,
     /// The selector uses syntax this minimal matcher does not support
-    /// (combinators, attributes, pseudo-classes, …).
+    /// (combinators, pseudo-classes, …).
     Unsupported(String),
 }
 
@@ -34,7 +40,9 @@ impl Selector {
     /// Parse a compound selector such as `div`, `#main`, `.card`, `a.btn`.
     ///
     /// Anything else a selector may have (`p:has(a)`, `a[href]`, `*`) is
-    /// [`SelectorError::Unsupported`]: `noonoo-query` has those.
+    /// [`SelectorError::Unsupported`]: `noonoo-query` has those. A
+    /// [`Selector`] holds no attribute selectors; the document's query
+    /// methods take them.
     pub fn parse(input: &str) -> Result<Self, SelectorError> {
         let source = input.trim();
         if source.is_empty() {

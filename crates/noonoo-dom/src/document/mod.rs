@@ -7,7 +7,7 @@
 use crate::changes::Changes;
 use crate::mutate::{DocumentMutator, MutError};
 use crate::node::{ElementData, Namespace, NodeData};
-use crate::query::{Selector, SelectorError};
+use crate::query::{Compound, SelectorError};
 use crate::tree::{NodeId, Tree};
 
 /// A DOM document: a tree plus its root node.
@@ -235,20 +235,22 @@ impl Document {
             .collect()
     }
 
-    /// The first element matching the simple `selector` (see [`Selector`];
-    /// `noonoo-query` has full ones), in document order.
+    /// The first element matching the compound `selector` — a tag, `#id`,
+    /// `.class` and attribute selectors such as `[data-x^="a"]` — in
+    /// document order. `noonoo-query` (`noonoo::query`) has combinators,
+    /// pseudo-classes and selector lists.
     pub fn query_selector(&self, selector: &str) -> Result<Option<NodeId>, SelectorError> {
-        let selector = Selector::parse(selector)?;
+        let selector = Compound::parse(selector)?;
         Ok(self
             .elements()
             .into_iter()
             .find(|&node| self.element(node).is_some_and(|e| selector.matches(e))))
     }
 
-    /// Every element matching the simple `selector` (see [`Selector`];
-    /// `noonoo-query` has full ones), in document order.
+    /// Every element matching the compound `selector` (see
+    /// [`query_selector`](Document::query_selector)), in document order.
     pub fn query_selector_all(&self, selector: &str) -> Result<Vec<NodeId>, SelectorError> {
-        let selector = Selector::parse(selector)?;
+        let selector = Compound::parse(selector)?;
         Ok(self
             .elements()
             .into_iter()
