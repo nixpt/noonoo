@@ -4,11 +4,16 @@
 //! "page tree". It owns the arena and the root id; everything structural goes
 //! through [`Document::mutate`], everything read-only through the query methods.
 
+use std::collections::HashSet;
+use std::sync::OnceLock;
+
 use crate::changes::Changes;
 use crate::mutate::{DocumentMutator, MutError};
 use crate::node::{ElementData, Namespace, NodeData};
 use crate::query::{Selector, SelectorError};
 use crate::tree::{NodeId, Tree};
+
+pub(crate) mod checked;
 
 /// A DOM document: a tree plus its root node.
 #[derive(Clone)]
@@ -17,6 +22,10 @@ pub struct Document {
     root: NodeId,
     changes: Changes,
     quirks_mode: QuirksMode,
+    /// Checkedness set by hand, over the attributes.
+    states: checked::States,
+    /// What is checked, worked out when first asked after an edit.
+    checked: OnceLock<HashSet<NodeId>>,
 }
 
 /// A document's mode (DOM's "mode"), which the HTML parser sets from the
@@ -50,6 +59,8 @@ impl Document {
             root,
             changes: Changes::default(),
             quirks_mode: QuirksMode::NoQuirks,
+            states: checked::States::default(),
+            checked: OnceLock::new(),
         }
     }
 
@@ -94,12 +105,23 @@ impl Document {
     /// prefer [`Document::mutate`].
     pub fn tree_mut(&mut self) -> &mut Tree<NodeData> {
         self.changes.overflow();
+        self.checked = OnceLock::new();
         &mut self.tree
     }
 
     /// Open a checked mutation session.
     pub fn mutate(&mut self) -> DocumentMutator<'_> {
-        DocumentMutator::new(&mut self.tree, &mut self.changes)
+        self.checked = OnceLock::new();
+        DocumentMutator::new(&mut self.tree, &mut self.changes, &mut self.states)
+    }
+
+    /// Whether `id` is a checked checkbox or radio button, or a selected
+    /// `<option>`: what `:checked` matches. See
+    /// [`DocumentMutator::set_checked`](crate::DocumentMutator::set_checked).
+    pub fn is_checked(&self, id: NodeId) -> bool {
+        self.checked
+            .get_or_init(|| checked::checked_elements(&self.tree, &self.states))
+            .contains(&id)
     }
 
     /// This node's payload, if `id` is present.
@@ -140,6 +162,7 @@ impl Document {
         for (name, value) in attributes {
             data.set_attr(&name.as_ref().to_ascii_lowercase(), value);
         }
+        self.checked = OnceLock::new();
         self.tree.insert_raw(NodeData::Element(data))
     }
 
@@ -148,6 +171,8 @@ impl Document {
     pub fn clone_node(&mut self, id: NodeId, deep: bool) -> Result<NodeId, MutError> {
         let data = self.node(id).ok_or(MutError::NoSuchNode(id))?.clone();
         let copy = self.tree.insert_raw(data);
+        self.checked = OnceLock::new();
+        self.copy_state(id, copy);
         if !deep {
             return Ok(copy);
         }
@@ -164,6 +189,7 @@ impl Document {
             let Some(data) = data else { continue };
             let child = self.tree.insert_raw(data);
             self.tree.push_child(parent, child);
+            self.copy_state(original, child);
             pending.extend(
                 self.tree
                     .children(original)
@@ -173,6 +199,13 @@ impl Document {
             );
         }
         Ok(copy)
+    }
+
+    /// A clone keeps the checkedness set on its original.
+    fn copy_state(&mut self, from: NodeId, to: NodeId) {
+        if let Some(&state) = self.states.get(&from) {
+            self.states.insert(to, state);
+        }
     }
 
     /// Create a detached text node.

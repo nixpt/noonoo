@@ -138,7 +138,12 @@ impl Builder<'_> {
         let (name, title_used) = accessible_name(self.doc, id, element, role);
         let description = accessible_description(self.doc, element, title_used);
         let value = value_for(self.doc, id, element);
-        let states = states_for(element, role, self.focus == Some(id));
+        let states = states_for(
+            element,
+            role,
+            self.focus == Some(id),
+            self.doc.is_checked(id),
+        );
         let level = heading_level(element);
 
         vec![A11yNode {
@@ -347,21 +352,24 @@ fn selected_option_text(doc: &Document, id: NodeId) -> Option<String> {
     let chosen = options
         .iter()
         .copied()
-        .find(|&option| {
-            doc.element(option)
-                .is_some_and(|element| element.attr("selected").is_some())
-        })
+        .find(|&option| doc.is_checked(option))
         .or_else(|| options.first().copied())?;
     let text = collapse(&collect_text(doc, chosen));
     (!text.is_empty()).then_some(text)
 }
 
-fn states_for(element: &ElementData, role: Role, focused: bool) -> States {
+fn states_for(element: &ElementData, role: Role, focused: bool, is_checked: bool) -> States {
+    // A native control has its own state; an ARIA one only its attributes.
+    let ticked = if element.name == "input" {
+        is_checked
+    } else {
+        element.attr("checked").is_some()
+    };
     let checked = match element.attr("aria-checked") {
         Some("true") => Some(Checked::True),
         Some("false") => Some(Checked::False),
         Some("mixed") => Some(Checked::Mixed),
-        _ if role.is_checkable() => Some(if element.attr("checked").is_some() {
+        _ if role.is_checkable() => Some(if ticked {
             Checked::True
         } else {
             Checked::False
@@ -372,8 +380,7 @@ fn states_for(element: &ElementData, role: Role, focused: bool) -> States {
     States {
         disabled: element.attr("disabled").is_some() || aria_true(element, "aria-disabled"),
         focused,
-        selected: aria_true(element, "aria-selected")
-            || (element.name == "option" && element.attr("selected").is_some()),
+        selected: aria_true(element, "aria-selected") || (element.name == "option" && is_checked),
         required: element.attr("required").is_some() || aria_true(element, "aria-required"),
         read_only: element.attr("readonly").is_some() || aria_true(element, "aria-readonly"),
         busy: aria_true(element, "aria-busy"),

@@ -309,6 +309,7 @@ impl PseudoClass {
             PseudoClass::Focus => ctx.focused,
             PseudoClass::Active => ctx.active,
             PseudoClass::Disabled => element.attr("disabled").is_some(),
+            PseudoClass::Checked => element.is_checked(),
             PseudoClass::Link => element.tag_name() == "a" && element.attr("href").is_some(),
             PseudoClass::Unknown(_) => false,
         }

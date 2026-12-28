@@ -238,6 +238,21 @@ fn pseudo_winners_for(
     winners
 }
 
+/// The parents of the radio buttons and selects in `doc`.
+fn choice_parents(doc: &Document) -> impl Iterator<Item = NodeId> + '_ {
+    doc.elements()
+        .into_iter()
+        .filter(|&id| {
+            doc.element(id).is_some_and(|e| {
+                e.name == "select"
+                    || (e.name == "input"
+                        && e.attr("type")
+                            .is_some_and(|t| t.eq_ignore_ascii_case("radio")))
+            })
+        })
+        .filter_map(|id| doc.tree().parent(id))
+}
+
 fn element_view(doc: &Document, id: NodeId, interaction: Interaction) -> Option<ElementRef<'_>> {
     Some(ElementRef::new(doc, id)?.with_interaction(
         interaction.hovered,
@@ -851,6 +866,12 @@ impl Cascade {
         .map(Change::Attributes);
         // Each change names the node whose descendants it can restyle.
         let mut roots = Vec::new();
+        let changes: Vec<Change> = changes.into_iter().collect();
+        // An edit can check or uncheck another button of a radio group, or
+        // another option of a select: restyle around each of them.
+        if self.index.checkedness() && changes.iter().any(|c| !matches!(c, Change::Text(_))) {
+            roots.extend(choice_parents(doc));
+        }
         for change in changes.into_iter().chain(moved) {
             let root = match change {
                 Change::Attributes(element) => tree.parent(element),

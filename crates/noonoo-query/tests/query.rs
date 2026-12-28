@@ -155,7 +155,7 @@ fn a_selector_that_is_not_evaluated_is_an_error() {
     let doc = page();
     for selector in [
         "li:empty",
-        "input:checked",
+        "input:enabled",
         "li:first-of-type",
         "li:visited",
         "li:frobnicate",
@@ -191,13 +191,13 @@ fn a_selector_that_is_not_evaluated_is_an_error() {
 fn one_part_that_is_not_evaluated_makes_the_selector_an_error() {
     let doc = page();
     for selector in [
-        "input:not(:checked)",
+        "input:not(:enabled)",
         "a:not(:visited)",
         "li:not(:empty)",
-        "a, input:checked",
-        "input:checked, a",
-        "a:is(a, :checked)",
-        "a:has(b, :checked)",
+        "a, input:enabled",
+        "input:enabled, a",
+        "a:is(a, :enabled)",
+        "a:has(b, :enabled)",
     ] {
         assert!(query_selector_all(&doc, selector).is_err(), "{selector}");
         let p2 = doc.get_element_by_id("p2").unwrap();

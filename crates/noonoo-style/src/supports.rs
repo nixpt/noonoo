@@ -150,7 +150,6 @@ fn supported_complex(selector: &ComplexSelector) -> bool {
 const STANDARD_PSEUDO_CLASSES: &[&str] = &[
     "any-link",
     "autofill",
-    "checked",
     "default",
     "defined",
     "empty",
