@@ -82,6 +82,13 @@ impl<T> Tree<T> {
         id
     }
 
+    /// Every live node's id, attached or not.
+    pub(crate) fn ids(&self) -> impl Iterator<Item = NodeId> + '_ {
+        (0..self.nodes.len())
+            .map(|index| NodeId(index as u32))
+            .filter(|&id| self.slot(id).is_some())
+    }
+
     fn slot(&self, id: NodeId) -> Option<&Node<T>> {
         self.nodes.get(id.index()).and_then(Option::as_ref)
     }

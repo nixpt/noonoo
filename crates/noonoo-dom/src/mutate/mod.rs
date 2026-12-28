@@ -10,6 +10,7 @@
 
 use crate::Document;
 use crate::changes::{Change, Changes};
+use crate::document::checked::{States, checked_elements, peers};
 use crate::node::NodeData;
 use crate::tree::{NodeId, Tree};
 
@@ -35,11 +36,20 @@ pub enum MutError {
 pub struct DocumentMutator<'a> {
     tree: &'a mut Tree<NodeData>,
     changes: &'a mut Changes,
+    states: &'a mut States,
 }
 
 impl<'a> DocumentMutator<'a> {
-    pub(crate) fn new(tree: &'a mut Tree<NodeData>, changes: &'a mut Changes) -> Self {
-        Self { tree, changes }
+    pub(crate) fn new(
+        tree: &'a mut Tree<NodeData>,
+        changes: &'a mut Changes,
+        states: &'a mut States,
+    ) -> Self {
+        Self {
+            tree,
+            changes,
+            states,
+        }
     }
 
     fn record(&mut self, change: Change) {
@@ -224,6 +234,42 @@ impl<'a> DocumentMutator<'a> {
         let name = data.attribute_name(name);
         data.remove_attr(&name);
         self.record(Change::Attributes(element));
+        Ok(())
+    }
+
+    /// Set the checkedness of a checkbox or radio button, or the
+    /// selectedness of an `<option>`, as a user's click does. The `checked`
+    /// or `selected` attribute stays as it was and no longer decides.
+    ///
+    /// Checking a radio button unchecks the rest of its group, and selecting
+    /// an option of a single-choice `<select>` deselects the others. Every
+    /// element this changes is recorded as an attribute change, so
+    /// `:checked` restyles. It has no effect on other elements.
+    pub fn set_checked(&mut self, element: NodeId, checked: bool) -> Result<(), MutError> {
+        self.require(element)?;
+        if self
+            .tree
+            .get(element)
+            .and_then(|n| n.data.as_element())
+            .is_none()
+        {
+            return Err(MutError::NotAnElement(element));
+        }
+        let before = checked_elements(self.tree, self.states);
+        if checked {
+            // Turn the rest of the group or list off for good, so that
+            // unchecking this one doesn't bring an earlier choice back.
+            for peer in peers(self.tree, element) {
+                self.states.insert(peer, false);
+            }
+        }
+        self.states.insert(element, checked);
+        let after = checked_elements(self.tree, self.states);
+        let mut changed: Vec<NodeId> = before.symmetric_difference(&after).copied().collect();
+        changed.sort_unstable();
+        for id in changed {
+            self.record(Change::Attributes(id));
+        }
         Ok(())
     }
 

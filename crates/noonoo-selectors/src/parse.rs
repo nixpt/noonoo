@@ -329,6 +329,7 @@ impl<'a> SelectorParser<'a> {
                     "focus" => PseudoClass::Focus,
                     "active" => PseudoClass::Active,
                     "disabled" => PseudoClass::Disabled,
+                    "checked" => PseudoClass::Checked,
                     "link" => PseudoClass::Link,
                     other => PseudoClass::Unknown(other.to_owned()),
                 })

@@ -144,6 +144,8 @@ pub enum PseudoClass {
     Active,
     /// `:disabled`.
     Disabled,
+    /// `:checked`.
+    Checked,
     /// `:link`.
     Link,
     /// A pseudo-class Noonoo parses but does not evaluate yet.
@@ -248,6 +250,21 @@ pub trait Element: Clone {
     /// an element with it: without it, nothing follows.
     fn next_siblings(&self) -> Vec<Self> {
         Vec::new()
+    }
+    /// Whether this is a checked checkbox or radio button, or a selected
+    /// `<option>`: what `:checked` matches. The default reads the `checked`
+    /// and `selected` attributes; a view of a live document answers with the
+    /// element's current state.
+    fn is_checked(&self) -> bool {
+        match self.tag_name().as_str() {
+            "input" => {
+                self.attr("type").is_some_and(|kind| {
+                    kind.eq_ignore_ascii_case("checkbox") || kind.eq_ignore_ascii_case("radio")
+                }) && self.attr("checked").is_some()
+            }
+            "option" => self.attr("selected").is_some(),
+            _ => false,
+        }
     }
     /// This element's own interactive state, for dynamic pseudo-classes
     /// inside `:has()`: the [`MatchContext`] a selector is matched with is

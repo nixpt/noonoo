@@ -26,6 +26,7 @@ pub(crate) struct RuleIndex {
     universal: Vec<usize>,
     pseudo: Vec<usize>,
     relational: bool,
+    checkedness: bool,
 }
 
 /// Where one selector is filed.
@@ -60,6 +61,17 @@ fn bucket(selector: &ComplexSelector) -> Bucket<'_> {
     }
 }
 
+fn uses_checked(selector: &ComplexSelector) -> bool {
+    let simples = selector.compounds.iter().flat_map(|c| &c.simples);
+    simples.into_iter().any(|simple| match simple {
+        SimpleSelector::PseudoClass(PseudoClass::Checked) => true,
+        SimpleSelector::PseudoClass(PseudoClass::Not(inner) | PseudoClass::Is(inner)) => {
+            inner.selectors.iter().any(uses_checked)
+        }
+        _ => false,
+    })
+}
+
 fn is_relational(selector: &ComplexSelector) -> bool {
     let simples = selector.compounds.iter().flat_map(|c| &c.simples);
     simples.into_iter().any(|simple| match simple {
@@ -78,6 +90,7 @@ impl RuleIndex {
         for (rule, list) in selectors.into_iter().enumerate() {
             for selector in &list.selectors {
                 index.relational |= is_relational(selector);
+                index.checkedness |= uses_checked(selector);
                 let slot = match bucket(selector) {
                     Bucket::Id(id) => index.by_id.entry(id.to_owned()).or_default(),
                     Bucket::Class(class) => index.by_class.entry(class.to_owned()).or_default(),
@@ -113,6 +126,13 @@ impl RuleIndex {
     /// The rules with a selector ending in a pseudo-element, in rule order.
     pub(crate) fn pseudo(&self) -> &[usize] {
         &self.pseudo
+    }
+
+    /// Whether some selector uses `:checked`, which an edit can flip on an
+    /// element away from the one edited. (Inside `:has()` it doesn't matter:
+    /// that restyles everything anyway.)
+    pub(crate) fn checkedness(&self) -> bool {
+        self.checkedness
     }
 
     /// Whether some selector uses `:has()`, so an element's style can depend

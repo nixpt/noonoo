@@ -14,10 +14,10 @@
 //! order a selector list names its parts in.
 //!
 //! A selector that doesn't parse, or names a pseudo-class this engine does
-//! not evaluate (`:checked`, `:empty`, `:first-of-type`), is an error rather
+//! not evaluate (`:enabled`, `:empty`, `:first-of-type`), is an error rather
 //! than an empty answer. That is so wherever it is in the selector: one part
-//! makes a list an error (`a, input:checked`, `:is(a, :checked)`), as an
-//! invalid one does in the DOM, and `:not(:checked)`, which would match
+//! makes a list an error (`a, input:enabled`, `:is(a, :enabled)`), as an
+//! invalid one does in the DOM, and `:not(:enabled)`, which would match
 //! everything, is one too. A stylesheet differs: there such a part matches
 //! nothing (and a `:not()` of it everything), and the rest of the list applies.
 //!
@@ -155,6 +155,9 @@ impl Element for ElementRef<'_> {
         self.element_children(self.id)
             .map(|id| self.at(id))
             .collect()
+    }
+    fn is_checked(&self) -> bool {
+        self.doc.is_checked(self.id)
     }
     fn state(&self) -> MatchContext {
         MatchContext {
