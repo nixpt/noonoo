@@ -31,7 +31,7 @@ use noonoo_events::{Event, EventListener, dispatch};
 use noonoo_geometry::{Point, Rect, Size};
 use noonoo_layout::{LayoutTree, Shaper};
 use noonoo_paint::{CommandList, Glyphs, TextRuns};
-use noonoo_style::{Cursor, Interaction, Styles};
+use noonoo_style::{Cursor, Interaction, Styles, Visibility};
 
 /// A document's trust context.
 ///
@@ -99,6 +99,47 @@ pub struct Layer {
 }
 
 impl Layer {
+    /// `node`'s place in sequential focus navigation: its `tabindex`, `0`
+    /// for an element focusable by default, `None` if Tab skips it.
+    fn tab_index(&self, node: NodeId) -> Option<i32> {
+        let element = self.engine.dom().element(node)?;
+        let control = matches!(
+            element.name.as_str(),
+            "button" | "input" | "select" | "textarea"
+        );
+        if control && element.attr("disabled").is_some() {
+            return None;
+        }
+        let tabindex = match element.attr("tabindex").and_then(|v| v.trim().parse().ok()) {
+            Some(value) => value,
+            None => {
+                let focusable = match element.name.as_str() {
+                    "a" | "area" => element.attr("href").is_some(),
+                    "input" => !element
+                        .attr("type")
+                        .is_some_and(|t| t.eq_ignore_ascii_case("hidden")),
+                    _ => {
+                        control
+                            || element
+                                .attr("contenteditable")
+                                .is_some_and(|v| !v.eq_ignore_ascii_case("false"))
+                    }
+                };
+                if !focusable {
+                    return None;
+                }
+                0
+            }
+        };
+        if tabindex < 0 || self.layout.get(node).is_none() {
+            return None;
+        }
+        match self.styles.get(node) {
+            Some(style) if style.visibility == Visibility::Visible => Some(tabindex),
+            _ => None,
+        }
+    }
+
     /// The document.
     pub fn engine(&self) -> &Engine {
         &self.engine
@@ -161,6 +202,7 @@ pub struct Host {
     pub viewport: Size,
     layers: Vec<Layer>,
     focus: Option<(usize, NodeId)>,
+    focus_trap: Option<usize>,
     hovered: Option<(usize, NodeId)>,
     active: Option<(usize, NodeId)>,
     /// How text runs are painted: plain `DrawText` by default, glyph
@@ -175,6 +217,7 @@ impl Host {
             viewport,
             layers: Vec::new(),
             focus: None,
+            focus_trap: None,
             hovered: None,
             active: None,
             glyphs: Box::new(TextRuns),
@@ -302,6 +345,7 @@ impl Host {
             state.and_then(|(layer, node)| remap[layer].map(|layer| (layer, node)))
         };
         self.focus = follow(self.focus);
+        self.focus_trap = self.focus_trap.and_then(|layer| remap[layer]);
         self.hovered = follow(self.hovered);
         self.active = follow(self.active);
         target
@@ -407,6 +451,103 @@ impl Host {
     /// Set focus to a specific layer and node.
     pub fn set_focus(&mut self, layer: usize, node: NodeId) {
         self.focus = Some((layer, node));
+    }
+
+    /// Keep [`Host::focus_next`] and [`Host::focus_previous`] inside one
+    /// layer and the sub-documents anchored in it (a modal dialog), or let
+    /// them cross every layer again with `None`. Removing the layer lifts
+    /// the trap.
+    pub fn trap_focus(&mut self, layer: Option<usize>) {
+        self.focus_trap = layer;
+    }
+
+    /// The layer focus traversal is kept inside, if any.
+    pub fn focus_trap(&self) -> Option<usize> {
+        self.focus_trap
+    }
+
+    /// Move focus to the next element in sequential navigation order (Tab),
+    /// wrapping at the end, and return it. `None`, with focus unchanged, if
+    /// nothing can take focus.
+    ///
+    /// The order is every layer in admission order (only the trapped layer
+    /// and its sub-documents while [`Host::trap_focus`] is set), and within
+    /// a layer the elements with a positive `tabindex`, lowest first, then
+    /// the rest in tree order. An element takes part if it has a
+    /// non-negative `tabindex`, or is a link with `href`, a `button`,
+    /// `select`, `textarea`, non-hidden `input` or `contenteditable`; and is
+    /// not `disabled`, has a box, and is `visibility: visible`. Uses the
+    /// last [`Host::layout`]. When focus is on no element in the order, Tab
+    /// goes to the first one.
+    pub fn focus_next(&mut self) -> Option<(usize, NodeId)> {
+        self.step_focus(true)
+    }
+
+    /// Move focus to the previous element in sequential navigation order
+    /// (Shift+Tab), wrapping at the start; see [`Host::focus_next`]. When
+    /// focus is on no element in the order, it goes to the last one.
+    pub fn focus_previous(&mut self) -> Option<(usize, NodeId)> {
+        self.step_focus(false)
+    }
+
+    fn step_focus(&mut self, forward: bool) -> Option<(usize, NodeId)> {
+        let order = self.tab_order();
+        if order.is_empty() {
+            return None;
+        }
+        let at = self.focus.and_then(|f| order.iter().position(|&o| o == f));
+        let next = match (at, forward) {
+            (Some(i), true) => (i + 1) % order.len(),
+            (Some(i), false) => (i + order.len() - 1) % order.len(),
+            (None, true) => 0,
+            (None, false) => order.len() - 1,
+        };
+        self.focus = Some(order[next]);
+        self.focus
+    }
+
+    /// Whether `index` is `ancestor` or a sub-document anchored in it.
+    fn within(&self, mut index: usize, ancestor: usize) -> bool {
+        loop {
+            if index == ancestor {
+                return true;
+            }
+            match self.layers.get(index).and_then(|layer| layer.anchor) {
+                Some(anchor) if anchor.parent < index => index = anchor.parent,
+                _ => return false,
+            }
+        }
+    }
+
+    /// Every `(layer, node)` Tab visits, in order.
+    fn tab_order(&self) -> Vec<(usize, NodeId)> {
+        let mut order = Vec::new();
+        for (index, layer) in self.layers.iter().enumerate() {
+            if self
+                .focus_trap
+                .is_some_and(|trap| !self.within(index, trap))
+            {
+                continue;
+            }
+            let dom = layer.engine.dom();
+            let mut positive = Vec::new();
+            let mut rest = Vec::new();
+            for node in dom.tree().descendants(dom.root()) {
+                let Some(tabindex) = layer.tab_index(node) else {
+                    continue;
+                };
+                if tabindex > 0 {
+                    positive.push((tabindex, node));
+                } else {
+                    rest.push(node);
+                }
+            }
+            // A stable sort keeps tree order among equal values.
+            positive.sort_by_key(|&(tabindex, _)| tabindex);
+            order.extend(positive.into_iter().map(|(_, node)| (index, node)));
+            order.extend(rest.into_iter().map(|node| (index, node)));
+        }
+        order
     }
 
     /// Update the hovered node from a hit test at `point`.
