@@ -63,6 +63,8 @@ pub struct View {
     resize_hook: Option<ResizeHook>,
     /// The pointer position, in logical window coordinates (the wheel's anchor).
     cursor: Point,
+    /// Whether any pointer event has placed `cursor` yet.
+    pointed: bool,
     modifiers: ModifiersState,
     scale: f64,
     /// The `(layer, node)` of the last pointer press, for click synthesis.
@@ -101,6 +103,7 @@ impl View {
             listener: Box::new(listener),
             resize_hook: None,
             cursor: Point::ZERO,
+            pointed: false,
             modifiers: ModifiersState::empty(),
             scale: 1.0,
             press: None,
@@ -187,6 +190,32 @@ impl View {
         self.request_redraw();
     }
 
+    /// Set the window title.
+    pub fn set_title(&mut self, title: &str) {
+        self.title = title.to_owned();
+        if let Some(window) = &self.window {
+            window.set_title(title);
+        }
+    }
+
+    /// Bring input state in line after a layer's whole document was
+    /// replaced, leaving nothing that names a node of the old one.
+    pub(crate) fn document_replaced(&mut self, focus: Option<NodeId>) {
+        self.press = None;
+        self.host.release();
+        match focus {
+            Some(node) => self.host.set_focus(0, node),
+            None => self.host.clear_focus(),
+        }
+        // Lay out before hit-testing: the old layout names old nodes.
+        self.layout();
+        if self.pointed {
+            self.host.hover(self.cursor);
+        }
+        self.invalidate();
+        self.update();
+    }
+
     /// Lay the host out if anything changed since the last update; whether
     /// it did. Each frame does this before drawing.
     pub fn update(&mut self) -> bool {
@@ -227,6 +256,7 @@ impl View {
     /// Dispatch a pointer event.
     fn pointer(&mut self, point: Point, event: &Event) {
         self.cursor = point;
+        self.pointed = true;
         match event {
             Event::PointerDown(_) => {
                 // `:active` starts; `dispatch_pointer` routes *and* sets

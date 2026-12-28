@@ -353,6 +353,11 @@ impl Host {
         self.focus = Some((layer, node));
     }
 
+    /// Focus nothing: e.g. after the focused node's document was replaced.
+    pub fn clear_focus(&mut self) {
+        self.focus = None;
+    }
+
     /// Update the hovered node from a hit test at `point`.
     ///
     /// Returns whether it changed — a caller re-layouts to restyle, which is
