@@ -31,6 +31,6 @@ extension-module = ["pyo3/extension-module"]
 # abi3: one wheel for CPython 3.11+. Same pyo3 pin as crush-ast's crush-vm-py.
 pyo3 = { version = "0.23", features = ["abi3", "abi3-py311"] }
 crush-vm = { version = "0.15", default-features = false }
-noonoo-dom = { path = "../noonoo-dom", version = "0.21.0" }
-noonoo-html = { path = "../noonoo-html", version = "0.21.0" }
-noonoo-query = { path = "../noonoo-query", version = "0.21.0" }
+noonoo-dom = { path = "../noonoo-dom", version = "0.21.3" }
+noonoo-html = { path = "../noonoo-html", version = "0.21.3" }
+noonoo-query = { path = "../noonoo-query", version = "0.21.3" }

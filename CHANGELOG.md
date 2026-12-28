@@ -4,6 +4,14 @@ Notable changes to noonoo, newest first. Versions follow semver for a
 pre-1.0 crate: a minor bump (0.x) may break the API, a patch bump does not.
 Numbers in parentheses are pull requests.
 
+## [0.21.3] - 2026-12-28
+
+- Merge origin/main into task/CRUSH-680-NOONOO-CRUSH-PY (merge-bump, before the version bump)
+- perf(python): convert shared arrays once
+- Merge remote-tracking branch 'origin/agent/makalu/NOONOO-CLIPPY-101' into task/CRUSH-680-NOONOO-CRUSH-PY
+- feat(python): noonoo-crush-py, the noonoo_crush wheel, on crush-vm 0.15 (crush-ast#680)
+
+
 ## [0.21.2] - 2026-12-27
 
 - Merge origin/main into task/NOONOO-DEPS-AUDIT (merge-bump, before the version bump)
