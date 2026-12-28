@@ -18,6 +18,7 @@ them and **own** the integration.
 | `anyrender` / `vello` / `wgpu` | `integrations/noonoo-vello` (`noonoo-winit` planned) | **Keep (backend).** The command stream is owned (`noonoo-paint`); the GPU *pass* (`noonoo-vello`, opt-in, outside the workspace) translates it to a `vello::Scene` — see [`BACKEND.md`](BACKEND.md). The window pass is the remaining opt-in slice. |
 | `winit` | `integrations/noonoo-winit` | **Keep.** Windowing; a separate opt-in crate. |
 | `accesskit` | `integrations/noonoo-accesskit`, `integrations/noonoo-winit` | **Keep the bridge, own the tree.** The platform protocol/adapter is borrowed; `noonoo-a11y` owns the tree and its semantics. |
+| `pyo3` / `crush-vm` | `crates/noonoo-crush-py` | **Keep (binding).** The Python wheel that runs a Crush program against a noonoo document; opt-in, outside the workspace. |
 
 ## The rules that keep the surface thin
 

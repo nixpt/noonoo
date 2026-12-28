@@ -65,6 +65,33 @@ jobs:
       - name: test
         run: cargo test --manifest-path integrations/${{ matrix.crate }}/Cargo.toml
 
+  python-wheel:
+    # crates/noonoo-crush-py is outside the workspace (pyo3, crush-vm).
+    name: python wheel (noonoo-crush-py)
+    runs-on: ubuntu-latest
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/crates/noonoo-crush-py/target
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/noonoo-crush-py
+      - name: fmt
+        run: cargo fmt --manifest-path crates/noonoo-crush-py/Cargo.toml -- --check
+      - name: clippy
+        run: cargo clippy --manifest-path crates/noonoo-crush-py/Cargo.toml --all-targets --all-features -- -D warnings
+      - name: build, install and test the wheel
+        working-directory: crates/noonoo-crush-py
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install 'maturin>=1.5,<2'
+          .venv/bin/maturin build --release --out dist
+          .venv/bin/pip install dist/noonoo_crush-*.whl
+          .venv/bin/python tests/test_wheel.py
+
   msrv:
     name: msrv (Rust 1.89)
     runs-on: ubuntu-latest
