@@ -251,6 +251,62 @@ impl Host {
         self.layers.get(index)
     }
 
+    /// Remove the layer at `index` (a closed dialog, a closed tab), and
+    /// every sub-document anchored in it, directly or through another
+    /// sub-document.
+    ///
+    /// Layers after it move down to fill the gap, keeping their order, and
+    /// sub-document anchors follow. Focus, hover and press on a removed layer
+    /// are cleared; on a kept layer they follow it to its new index.
+    ///
+    /// Returns the removed layer, or `None` (and nothing changes) if there is
+    /// no layer at `index`.
+    pub fn remove_layer(&mut self, index: usize) -> Option<Layer> {
+        if index >= self.layers.len() {
+            return None;
+        }
+        // A sub-document's parent always comes before it, so one pass in
+        // order finds every layer anchored, at any depth, in a removed one.
+        let mut removed = vec![false; self.layers.len()];
+        removed[index] = true;
+        for i in index + 1..self.layers.len() {
+            if let Some(anchor) = self.layers[i].anchor {
+                removed[i] = removed.get(anchor.parent).copied().unwrap_or(false);
+            }
+        }
+        let mut remap = Vec::with_capacity(removed.len());
+        let mut next = 0;
+        for &gone in &removed {
+            remap.push((!gone).then_some(next));
+            next += usize::from(!gone);
+        }
+
+        let mut target = None;
+        let mut kept = Vec::with_capacity(next);
+        for (i, mut layer) in std::mem::take(&mut self.layers).into_iter().enumerate() {
+            if i == index {
+                target = Some(layer);
+            } else if !removed[i] {
+                if let Some(anchor) = layer.anchor.as_mut() {
+                    // A kept sub-document's parent was kept too.
+                    if let Some(Some(parent)) = remap.get(anchor.parent) {
+                        anchor.parent = *parent;
+                    }
+                }
+                kept.push(layer);
+            }
+        }
+        self.layers = kept;
+
+        let follow = |state: Option<(usize, NodeId)>| {
+            state.and_then(|(layer, node)| remap[layer].map(|layer| (layer, node)))
+        };
+        self.focus = follow(self.focus);
+        self.hovered = follow(self.hovered);
+        self.active = follow(self.active);
+        target
+    }
+
     /// Compute styles, layout, and paint commands for every layer.
     ///
     /// A sub-document's rectangle is taken from its host node's content box in
