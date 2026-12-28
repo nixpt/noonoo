@@ -71,6 +71,7 @@
 #![warn(missing_docs)]
 
 mod block;
+mod control;
 mod flex;
 mod float;
 mod grid;
@@ -90,6 +91,7 @@ use noonoo_style::{
     WhiteSpace, ZIndex,
 };
 
+pub use control::Control;
 pub use noonoo_text::{Align, MetricShaper, Shaper};
 
 /// The role a laid-out box plays.
@@ -301,6 +303,8 @@ pub struct LayoutTree {
     page_scroll: Point,
     /// The image each `<img>` with a loaded source draws.
     images: HashMap<NodeId, EncodedImage>,
+    /// The form controls with a default look, and their state.
+    controls: HashMap<NodeId, Control>,
     /// What collapsed tables and their cells paint for borders (see
     /// [`LayoutTree::collapsed_borders`]).
     collapsed: HashMap<NodeId, Vec<BorderSegment>>,
@@ -330,6 +334,12 @@ impl LayoutTree {
     /// whose source was loaded (see [`layout_with_images`]).
     pub fn image(&self, node: NodeId) -> Option<&EncodedImage> {
         self.images.get(&node)
+    }
+
+    /// The form control `node` draws, if it's a checkbox, radio button or
+    /// range without `appearance: none`, with its state at layout time.
+    pub fn control(&self, node: NodeId) -> Option<Control> {
+        self.controls.get(&node).copied()
     }
 
     /// The borders `node` paints in place of its own, if it's a table with
@@ -829,6 +839,12 @@ pub fn layout_with_images(
             .insert(generated.element, generated.owner);
         ctx.tree.generated.insert(generated.text, generated.owner);
     }
+    ctx.tree.controls = ctx
+        .tree
+        .index
+        .keys()
+        .filter_map(|&node| Some((node, control::control(document, styles, node)?)))
+        .collect();
     ctx.tree.viewport = viewport;
     ctx.tree.update_sticky();
     ctx.tree
@@ -1674,12 +1690,12 @@ impl Ctx<'_> {
             && (style.width != Dimension::Auto || style.height != Dimension::Auto)
     }
 
-    /// A checkbox or radio's baseline, from its border-box top: its border
-    /// box's bottom, as Chromium aligns one (not its margin box's).
+    /// A checkbox, radio or range's baseline, from its border-box top: its
+    /// border box's bottom, as Chromium aligns one (not its margin box's).
     fn toggle_baseline(&self, node: NodeId, border_box_height: f32) -> Option<f32> {
         let element = self.document.element(node)?;
         let kind = element.attr("type")?.to_ascii_lowercase();
-        (element.name == "input" && matches!(kind.as_str(), "checkbox" | "radio"))
+        (element.name == "input" && matches!(kind.as_str(), "checkbox" | "radio" | "range"))
             .then_some(border_box_height)
     }
 
