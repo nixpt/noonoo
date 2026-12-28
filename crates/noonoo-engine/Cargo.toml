@@ -22,5 +22,6 @@ noonoo-style.workspace = true
 noonoo-layout.workspace = true
 noonoo-geometry.workspace = true
 noonoo-paint.workspace = true
+noonoo-svg.workspace = true
 noonoo-net.workspace = true
 noonoo-ttf.workspace = true

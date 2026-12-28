@@ -307,7 +307,20 @@ impl Engine {
         let styles = self.compute_styles_for(viewport);
         let layout =
             noonoo_layout::layout_with_images(&self.dom, &styles, viewport, shaper, self.images());
-        noonoo_paint::paint_canvas(&styles, &layout, glyphs, self.canvas(&styles))
+        self.paint_layout(&styles, &layout, glyphs)
+    }
+
+    /// Paint a layout of this document: the canvas background, the boxes,
+    /// and SVG images drawn as shapes.
+    pub fn paint_layout(
+        &self,
+        styles: &noonoo_style::Styles,
+        layout: &noonoo_layout::LayoutTree,
+        glyphs: &dyn noonoo_paint::Glyphs,
+    ) -> noonoo_paint::CommandList {
+        let mut commands = noonoo_paint::paint_canvas(styles, layout, glyphs, self.canvas(styles));
+        noonoo_svg::expand_images(&mut commands);
+        commands
     }
 
     /// Consume the engine and return its document.

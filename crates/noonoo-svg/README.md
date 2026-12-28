@@ -4,7 +4,7 @@ An SVG subset renderer that turns SVG source into paint commands.
 
 ## Where it sits
 
-Depends on these noonoo crates: `noonoo-css`, `noonoo-dom`, `noonoo-geometry`, `noonoo-paint`, `noonoo-xml`. Used only by the `noonoo` facade, which re-exports it.
+Depends on these noonoo crates: `noonoo-css`, `noonoo-dom`, `noonoo-geometry`, `noonoo-paint`, `noonoo-xml`. Used by `noonoo-engine`, which draws SVG images with `expand_images`, and re-exported by the `noonoo` facade.
 
 ## Usage
 

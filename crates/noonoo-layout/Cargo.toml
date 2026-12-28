@@ -20,6 +20,7 @@ noonoo-dom.workspace = true
 noonoo-style.workspace = true
 noonoo-geometry.workspace = true
 noonoo-text.workspace = true
+noonoo-xml.workspace = true
 
 [dev-dependencies]
 noonoo-html.workspace = true

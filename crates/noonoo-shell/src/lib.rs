@@ -290,12 +290,9 @@ impl Host {
             );
             // Preserve what the user scrolled across a re-layout.
             layout.inherit_scroll(&layer.layout);
-            let commands = noonoo_paint::paint_canvas(
-                &styles,
-                &layout,
-                self.glyphs.as_ref(),
-                layer.engine.canvas(&styles),
-            );
+            let commands = layer
+                .engine
+                .paint_layout(&styles, &layout, self.glyphs.as_ref());
             layer.styles = styles;
             layer.layout = layout;
             layer.commands = commands;
@@ -447,12 +444,10 @@ impl Host {
     /// Re-run paint for one layer against its current layout, after a scroll.
     fn repaint(&mut self, index: usize) {
         let layer = &mut self.layers[index];
-        layer.commands = noonoo_paint::paint_canvas(
-            &layer.styles,
-            &layer.layout,
-            self.glyphs.as_ref(),
-            layer.engine.canvas(&layer.styles),
-        );
+        layer.commands =
+            layer
+                .engine
+                .paint_layout(&layer.styles, &layer.layout, self.glyphs.as_ref());
     }
 
     /// Apply a wheel (scroll) delta at `point`, chaining outward.

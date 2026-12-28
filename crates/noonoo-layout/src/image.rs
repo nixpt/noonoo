@@ -20,6 +20,9 @@ pub enum ImageFormat {
     Gif,
     /// WebP.
     Webp,
+    /// SVG, drawn as shapes rather than decoded (see
+    /// `noonoo_svg::expand_images`).
+    Svg,
 }
 
 impl ImageFormat {
@@ -33,6 +36,8 @@ impl ImageFormat {
             Some(Self::Gif)
         } else if data.len() >= 12 && &data[..4] == b"RIFF" && &data[8..12] == b"WEBP" {
             Some(Self::Webp)
+        } else if is_svg(data) {
+            Some(Self::Svg)
         } else {
             None
         }
@@ -45,6 +50,7 @@ impl ImageFormat {
             Self::Jpeg => "jpeg",
             Self::Gif => "gif",
             Self::Webp => "webp",
+            Self::Svg => "svg",
         }
     }
 }
@@ -85,9 +91,97 @@ impl EncodedImage {
             ImageFormat::Gif => gif_size(data),
             ImageFormat::Jpeg => jpeg_size(data),
             ImageFormat::Webp => webp_size(data),
+            ImageFormat::Svg => svg_size(data),
         }?;
         (size.0 > 0 && size.1 > 0).then_some(size)
     }
+}
+
+/// Whether `data` is XML whose root element is `<svg>`.
+fn is_svg(data: &[u8]) -> bool {
+    let Ok(mut rest) = std::str::from_utf8(data) else {
+        return false;
+    };
+    rest = rest.strip_prefix('\u{feff}').unwrap_or(rest);
+    loop {
+        rest = rest.trim_start();
+        // The XML declaration, comments and a doctype may come first.
+        let end = if rest.starts_with("<?") {
+            "?>"
+        } else if rest.starts_with("<!--") {
+            "-->"
+        } else if rest.starts_with("<!") {
+            ">"
+        } else {
+            break;
+        };
+        let Some(at) = rest.find(end) else {
+            return false;
+        };
+        rest = &rest[at + end.len()..];
+    }
+    rest.strip_prefix("<svg").is_some_and(|after| {
+        after.starts_with(|c: char| c.is_ascii_whitespace() || c == '>' || c == '/')
+    })
+}
+
+/// What an SVG says about its own size: an absolute width and height, and
+/// the ratio from those or the `viewBox`. `None` if it isn't well-formed.
+#[allow(clippy::type_complexity)]
+pub(crate) fn svg_natural(data: &[u8]) -> Option<(Option<f32>, Option<f32>, Option<f32>)> {
+    let document = noonoo_xml::parse(std::str::from_utf8(data).ok()?).ok()?;
+    let root = document
+        .get_elements_by_tag_name("svg")
+        .into_iter()
+        .next()?;
+    let element = document.element(root)?;
+    let length = |name: &str| {
+        let value = element.attr(name)?.trim();
+        let (number, unit) = value.split_at(
+            value
+                .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+                .unwrap_or(value.len()),
+        );
+        let scale = match unit {
+            "" | "px" => 1.0,
+            "pt" => 4.0 / 3.0,
+            "pc" => 16.0,
+            "in" => 96.0,
+            "cm" => 96.0 / 2.54,
+            "mm" => 96.0 / 25.4,
+            _ => return None,
+        };
+        number
+            .parse::<f32>()
+            .ok()
+            .map(|n| n * scale)
+            .filter(|n| *n > 0.0)
+    };
+    let (width, height) = (length("width"), length("height"));
+    let ratio = width
+        .zip(height)
+        .map(|(width, height)| width / height)
+        .or_else(|| {
+            element
+                .attr("viewBox")
+                .and_then(crate::replaced::view_box_ratio)
+        });
+    Some((width, height, ratio))
+}
+
+/// The size an SVG takes by itself, the 300x150 default object size filling
+/// in (CSS Images 3, section 4.3).
+fn svg_size(data: &[u8]) -> Option<(u32, u32)> {
+    let (width, height, ratio) = svg_natural(data)?;
+    let (width, height) = match (width, height, ratio) {
+        (Some(w), Some(h), _) => (w, h),
+        (Some(w), None, ratio) => (w, ratio.map_or(150.0, |r| w / r)),
+        (None, Some(h), ratio) => (ratio.map_or(300.0, |r| h * r), h),
+        (None, None, Some(r)) if r > 2.0 => (300.0, 300.0 / r),
+        (None, None, Some(r)) => (150.0 * r, 150.0),
+        (None, None, None) => (300.0, 150.0),
+    };
+    Some((width.round() as u32, height.round() as u32))
 }
 
 fn be16(data: &[u8], at: usize) -> Option<u32> {
@@ -317,6 +411,7 @@ pub(crate) mod tests {
     #[test]
     fn unknown_truncated_or_empty_images_have_no_size() {
         assert_eq!(ImageFormat::sniff(b"<svg"), None);
+        assert_eq!(ImageFormat::sniff(b"<html><svg/></html>"), None);
         let mut cut = png(10, 10);
         cut.truncate(20);
         assert_eq!(Image::from_bytes(cut), None);
@@ -327,6 +422,25 @@ pub(crate) mod tests {
         assert_eq!(Image::from_bytes(not_ihdr), None);
         assert_eq!(Image::from_bytes(vec![0xff, 0xd8, 0xff, 0x00]), None);
         assert_eq!(Image::from_bytes(b"GIF89a\x01".to_vec()), None);
+    }
+
+    #[test]
+    fn svg_is_sniffed_past_its_prolog_and_sized_from_its_root() {
+        let image = Image::from_bytes(
+            b"\xef\xbb\xbf<?xml version=\"1.0\"?>\n<!-- a -->\n<svg width=\"144\" height=\"72px\"/>"
+                .to_vec(),
+        )
+        .unwrap();
+        assert_eq!(
+            (image.encoded.format, image.width, image.height),
+            (ImageFormat::Svg, 144, 72)
+        );
+        let size = |source: &str| {
+            Image::from_bytes(source.as_bytes().to_vec()).map(|i| (i.width, i.height))
+        };
+        assert_eq!(size(r#"<svg viewBox="0 0 10 10"/>"#), Some((150, 150)));
+        assert_eq!(size(r#"<svg width="100%"/>"#), Some((300, 150)));
+        assert_eq!(size("<svg><rect></svg>"), None);
     }
 
     #[test]

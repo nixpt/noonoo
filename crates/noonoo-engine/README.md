@@ -4,7 +4,7 @@ Orchestration: a parsed, styled and laid-out engine over a DOM document. Linked 
 
 ## Where it sits
 
-Depends on these noonoo crates: `noonoo-css`, `noonoo-dom`, `noonoo-geometry`, `noonoo-html`, `noonoo-layout`, `noonoo-net`, `noonoo-paint`, `noonoo-style`. Used by: `noonoo-shell`, and re-exported by the `noonoo` facade.
+Depends on these noonoo crates: `noonoo-css`, `noonoo-dom`, `noonoo-geometry`, `noonoo-html`, `noonoo-layout`, `noonoo-net`, `noonoo-paint`, `noonoo-style`, `noonoo-svg`. Used by: `noonoo-shell`, and re-exported by the `noonoo` facade.
 
 ## Usage
 

@@ -10,7 +10,7 @@
 use noonoo_dom::NodeId;
 use noonoo_style::{BoxSizing, ComputedStyle, Dimension, Display, Length, WhiteSpace};
 
-use crate::image::Image;
+use crate::image::{EncodedImage, Image, ImageFormat, svg_natural};
 use crate::{Ctx, resolve};
 
 impl Ctx<'_> {
@@ -30,6 +30,16 @@ impl Ctx<'_> {
     /// noonoo sizes this way.
     fn natural(&self, node: NodeId) -> Option<Natural> {
         if let Some(image) = self.image(node) {
+            // An SVG may have a ratio and no size, which its box follows.
+            if image.encoded.format == ImageFormat::Svg
+                && let Some((width, height, ratio)) = svg_natural(&image.encoded.data)
+            {
+                return Some(Natural {
+                    width,
+                    height,
+                    ratio,
+                });
+            }
             let (width, height) = (image.width as f32, image.height as f32);
             return Some(Natural {
                 width: Some(width),
@@ -411,14 +421,86 @@ impl Ctx<'_> {
         (indices, bottom.max(BROKEN_ICON))
     }
 
+    /// An inline `<svg>` written back out as the image of itself, for paint
+    /// to draw: `currentColor` resolved, and the root's `width` and `height`
+    /// left out since its box already has them.
+    fn inline_svg(&self, node: NodeId) -> Option<EncodedImage> {
+        if self.document.element(node)?.name != "svg" {
+            return None;
+        }
+        let mut source = String::new();
+        self.write_svg(node, true, &mut source);
+        Some(EncodedImage {
+            format: ImageFormat::Svg,
+            data: source.into_bytes().into(),
+        })
+    }
+
+    fn write_svg(&self, node: NodeId, root: bool, out: &mut String) {
+        let Some(element) = self.document.element(node) else {
+            return;
+        };
+        if !is_xml_name(&element.name) {
+            return;
+        }
+        out.push('<');
+        out.push_str(&element.name);
+        let color = self.styles.get(node).map(|style| style.color);
+        for attr in &element.attrs {
+            // Namespaced attributes draw nothing here; a name XML refuses
+            // would cost the whole picture.
+            if !is_xml_name(&attr.name) || (root && matches!(&*attr.name, "width" | "height")) {
+                continue;
+            }
+            out.push(' ');
+            out.push_str(&attr.name);
+            out.push_str("=\"");
+            match color {
+                Some(c) if attr.value.trim().eq_ignore_ascii_case("currentColor") => {
+                    out.push_str(&format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b));
+                }
+                _ => {
+                    for c in attr.value.chars() {
+                        match c {
+                            '&' => out.push_str("&amp;"),
+                            '<' => out.push_str("&lt;"),
+                            '"' => out.push_str("&quot;"),
+                            c if c < ' ' => out.push(' '),
+                            c => out.push(c),
+                        }
+                    }
+                }
+            }
+            out.push('"');
+        }
+        out.push('>');
+        for child in crate::child_nodes(self.document, node) {
+            self.write_svg(child, false, out);
+        }
+        out.push_str("</");
+        out.push_str(&element.name);
+        out.push('>');
+    }
+
     /// Note the image `node` draws; its box has no content to lay out.
     pub(crate) fn record_image(&mut self, node: NodeId) -> (Vec<usize>, f32) {
-        if let Some(image) = self.image(node) {
-            let encoded = image.encoded.clone();
+        let encoded = match self.image(node) {
+            Some(image) => Some(image.encoded.clone()),
+            None => self.inline_svg(node),
+        };
+        if let Some(encoded) = encoded {
             self.tree.images.insert(node, encoded);
         }
         (Vec::new(), 0.0)
     }
+}
+
+/// A name without a namespace prefix that XML reads back.
+fn is_xml_name(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_alphabetic())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
 /// The side of the icon Chromium shows for an image that didn't load.
@@ -460,7 +542,7 @@ struct Natural {
 
 /// The width-to-height ratio of an SVG `viewBox="min-x min-y width
 /// height"`, when both are positive.
-fn view_box_ratio(view_box: &str) -> Option<f32> {
+pub(crate) fn view_box_ratio(view_box: &str) -> Option<f32> {
     let numbers: Vec<f32> = view_box
         .split(|c: char| c.is_whitespace() || c == ',')
         .filter(|part| !part.is_empty())

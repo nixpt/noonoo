@@ -9,10 +9,11 @@
 //! empty document — strict, and honest about it.
 //!
 //! Supported: `<svg>` / `<g>`, `<rect>`, `<circle>`, `<ellipse>`, `<line>`,
-//! `<polygon>`, `<polyline>`, `<path>` (M L H V Z, with C/Q/S/T/A approximated
-//! by a line to the endpoint), `fill` / `stroke` / `stroke-width` / `opacity`,
-//! `transform` (`translate` + `scale`), and `viewBox` fit. Not yet: gradients,
-//! clips, masks, text, and multi-subpath fills.
+//! `<polygon>`, `<polyline>`, `<path>` (every command; curves and arcs are
+//! flattened), `fill` / `fill-rule` / `stroke` / `stroke-width` / `opacity`
+//! (inherited, as attributes or in `style`), `transform` (`translate` +
+//! `scale`), and `viewBox` fit with `preserveAspectRatio`. Not yet:
+//! stylesheets, `<use>`, rotation, gradients, clips, masks and text.
 //!
 //! The other way round, [`to_svg`] writes a paint command list as SVG
 //! (glyph outlines shared through `<defs>`; see [`WriteOptions`]).
@@ -21,14 +22,15 @@
 #![warn(missing_docs)]
 
 mod parse;
+mod path;
 mod render;
 mod write;
 
 pub use write::{WriteOptions, to_svg};
 
 use noonoo_css::Color;
-use noonoo_geometry::Size;
-use noonoo_paint::CommandList;
+use noonoo_geometry::{Rect, Size};
+use noonoo_paint::{Command, CommandList, ImageFormat};
 
 /// An affine transform limited to independent axis scaling and translation.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -130,6 +132,9 @@ pub enum Geometry {
         /// Whether the path was closed with `Z`.
         closed: bool,
     },
+    /// A path of several subpaths, filled as one shape so inner ones can cut
+    /// holes: each one's vertices, and whether `Z` closed it.
+    Subpaths(Vec<(Vec<(f32, f32)>, bool)>),
 }
 
 /// A drawable shape.
@@ -154,6 +159,9 @@ pub struct Svg {
     pub height: f32,
     /// The `viewBox` (min-x, min-y, width, height), if given.
     pub view_box: Option<[f32; 4]>,
+    /// `preserveAspectRatio="none"`: fit the `viewBox` to each axis on its
+    /// own, rather than scaled evenly and centred.
+    pub stretch: bool,
     /// The flattened shapes.
     pub shapes: Vec<Shape>,
 }
@@ -173,6 +181,40 @@ impl Svg {
 /// Parse SVG text and render it to paint commands.
 pub fn render(source: &str, viewport: Size) -> CommandList {
     Svg::parse(source).to_commands(viewport)
+}
+
+/// Replace each SVG [`Command::DrawImage`] in `list` (an `<img>` or an inline
+/// `<svg>`) with the commands that draw it, clipped to its rectangle, so a
+/// renderer needs no SVG support of its own.
+pub fn expand_images(list: &mut CommandList) {
+    let is_svg = |command: &Command| matches!(command, Command::DrawImage { image, .. } if image.format == ImageFormat::Svg);
+    if !list.0.iter().any(is_svg) {
+        return;
+    }
+    let mut out = Vec::with_capacity(list.0.len());
+    for command in std::mem::take(&mut list.0) {
+        match command {
+            Command::DrawImage { rect, image } if image.format == ImageFormat::Svg => {
+                let source = std::str::from_utf8(&image.data).unwrap_or_default();
+                let inner = parse::parse_image(source).to_commands(rect.size());
+                if inner.is_empty() {
+                    continue;
+                }
+                out.push(Command::PushTransform {
+                    matrix: [1.0, 0.0, 0.0, 1.0, rect.x, rect.y],
+                });
+                out.push(Command::PushLayer {
+                    clip: Some(Rect::new(0.0, 0.0, rect.width, rect.height)),
+                    alpha: 1.0,
+                });
+                out.extend(inner.0);
+                out.push(Command::PopLayer);
+                out.push(Command::PopTransform);
+            }
+            other => out.push(other),
+        }
+    }
+    list.0 = out;
 }
 
 /// The version of this crate, taken from the workspace.
@@ -274,8 +316,10 @@ mod tests {
     fn fills_are_none_by_default_on_open_shapes() {
         let list =
             commands(r#"<svg><polyline points="0,0 10,0 10,10" fill="none" stroke="red"/></svg>"#);
-        // Two stroked edges → two quads, no fill.
-        assert_eq!(list.len(), 2);
+        // Two stroked edges → two quads in one fill, and no fill of its own.
+        assert!(
+            matches!(list.commands(), [Command::FillContours { contours, .. }] if contours.len() == 2)
+        );
     }
 
     #[test]

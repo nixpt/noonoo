@@ -262,6 +262,8 @@ fn decode(image: &noonoo_paint::EncodedImage) -> Option<ImageData> {
         noonoo_paint::ImageFormat::Jpeg => decode_jpeg(&image.data),
         noonoo_paint::ImageFormat::Gif => decode_gif(&image.data),
         noonoo_paint::ImageFormat::Webp => decode_webp(&image.data),
+        // The engine turns SVG into shapes (`noonoo_svg::expand_images`).
+        noonoo_paint::ImageFormat::Svg => None,
     };
     cache.insert(image.data.clone(), decoded.clone());
     decoded

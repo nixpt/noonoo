@@ -4,7 +4,7 @@ A strict XML parser (nesting, entities, CDATA) that builds a `noonoo-dom` docume
 
 ## Where it sits
 
-Depends on these noonoo crates: `noonoo-dom`, `noonoo-parse`. Used by: `noonoo-svg`, and re-exported by the `noonoo` facade.
+Depends on these noonoo crates: `noonoo-dom`, `noonoo-parse`. Used by: `noonoo-layout`, `noonoo-svg`, and re-exported by the `noonoo` facade.
 
 ## Usage
 
